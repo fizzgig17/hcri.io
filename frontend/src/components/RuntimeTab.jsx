@@ -307,7 +307,8 @@ export default function RuntimeTab({ T, isAdmin }) {
   const [view, setViewState] = useState(() => { try { return localStorage.getItem('runtime_view') === 'newest' ? 'newest' : 'group'; } catch (e) { return 'group'; } });
   const setView = (v) => { setViewState(v); try { localStorage.setItem('runtime_view', v); } catch (e) { /* private mode */ } };
   const [rt, setRt] = useState(rtFromUrl);
-  const [noteEdit, setNoteEdit] = useState(null); // null = not editing, else the note being typed
+  const [noteEdit, setNoteEdit] = useState(null);
+  const [lightPick, setLightPick] = useState(null); // null = closed, else { lights: [...], sel: '' } // null = not editing, else the note being typed
   const [comparing, setComparing] = useState(() => !rtFromUrl() && cmpFromUrl().length >= 2);
   const [shareUi, setShareUi] = useState(null); // {key, state: 'busy' | 'done' | 'manual'}: feedback on the copy-link buttons
   const shareTimer = useRef(null);
@@ -380,8 +381,8 @@ export default function RuntimeTab({ T, isAdmin }) {
     if (!sc) return;
     sc.scrollTop = rt || comparing ? 0 : savedTop.current;
   }, [rt, comparing]);
-  const open = (id) => { remember(); setNoteEdit(null); setRt(id); };
-  const back = () => { setRt(null); setNoteEdit(null); setComparing(false); };
+  const open = (id) => { remember(); setNoteEdit(null); setLightPick(null); setRt(id); };
+  const back = () => { setRt(null); setNoteEdit(null); setLightPick(null); setComparing(false); };
 
   const btn = (color = 'accent', off) => ({
     background: `${T[color] || T.accent}20`, border: `1.5px solid ${T[color] || T.accent}`, color: T[color] || T.accent,
@@ -481,6 +482,14 @@ export default function RuntimeTab({ T, isAdmin }) {
       setMsg(`Duration set to ${mins} min.`);
     } catch (e) { setErr(e.message); }
   };
+  const openLightPick = async (c) => {
+    setErr('');
+    try { const ls = await api.get('/lights'); setLightPick({ lights: Array.isArray(ls) ? ls : [], sel: c.lightId ? String(c.lightId) : '' }); } catch (e) { setErr(e.message); }
+  };
+  const setLight = async (c, lightId) => {
+    setErr(''); setMsg('');
+    try { await api.post(fu('/runtime?light=' + encodeURIComponent(c.id)), { lightId }); setLightPick(null); await load(); setMsg(lightId ? 'Attached to the light.' : 'Detached from the light.'); } catch (e) { setErr(e.message); }
+  };
   const saveNote = async (c) => {
     setErr(''); setMsg('');
     try {
@@ -533,6 +542,25 @@ export default function RuntimeTab({ T, isAdmin }) {
       <div ref={rootRef} style={wrap}>
         <button style={{ ...btn('dim'), marginBottom: 14 }} onClick={back}>← Back to runtime</button>
         <RuntimeLight c={c} T={T} />
+        <div style={{ margin: '12px 0' }}>
+          <div style={{ color: T.dim, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>Light</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
+            {c.lightId ? <a href={`?explore=lights&light=${c.lightId}`} style={{ color: T.accent, fontWeight: 700, textDecoration: 'underline' }}>{c.lightName}</a> : <span style={{ color: T.dim }}>Not attached to a light.</span>}
+            {!forUser && lightPick === null && <button style={btn('dim')} onClick={() => openLightPick(c)}>{c.lightId ? 'Change light…' : 'Attach to light…'}</button>}
+            {!forUser && c.lightId && lightPick === null && <button style={btn('dim')} onClick={() => setLight(c, null)}>Detach</button>}
+          </div>
+          {lightPick !== null && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+              <select value={lightPick.sel} onChange={(e) => setLightPick({ ...lightPick, sel: e.target.value })} style={{ background: T.surface2, color: T.text, border: `1px solid ${T.border}`, borderRadius: 6, padding: '6px 8px', fontFamily: 'inherit', fontSize: 13, maxWidth: '100%' }}>
+                <option value="">Choose a light…</option>
+                {lightPick.lights.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+              <button style={btn('accent', !lightPick.sel)} disabled={!lightPick.sel} onClick={() => setLight(c, Number(lightPick.sel))}>Attach</button>
+              <button style={btn('dim')} onClick={() => setLightPick(null)}>Cancel</button>
+              {!lightPick.lights.length && <span style={{ color: T.dim, fontSize: 12 }}>You have no lights yet. Make one in Explore → Lights.</span>}
+            </div>
+          )}
+        </div>
         <div style={{ margin: '12px 0' }}>
           <div style={{ color: T.dim, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>Note</div>
           {noteEdit === null ? (

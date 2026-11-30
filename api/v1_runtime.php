@@ -19,6 +19,7 @@ declare(strict_types=1);
 //   POST   /api/v1/runtime?share=<id>           -> {"shareToken":"..."}  (makes or reuses the curve's share link token)
 //   POST   /api/v1/runtime?unshare=<id>         -> {"shareToken":null}   (stops sharing; old links stop working)
 //   POST   /api/v1/runtime?trim=<id>            -> {"trimmed":N,"points":M}  (drops the near-dark readings before the light came on)
+//   POST   /api/v1/runtime?light=<id>   {"lightId":12 | null}   -> {"id","lightId","lightName"}   (attach a curve to one of the owner's lights, or detach it)
 //   POST   /api/v1/runtime?note=<id>    {"notes":"..."}   -> {"id","notes"}   (edit a curve's note; empty clears it; an upload may also carry "notes")
 //   POST   /api/v1/runtime?rename=<id>  {"label":"New name"}   -> {"id":"<new id>","label":...}   (rename a curve; its share link keeps working)
 //   DELETE /api/v1/runtime?id=<id>              -> {"deleted":1}   (or POST ?delete=<id>)
@@ -73,22 +74,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (isset($_GET['id'])) {
         $id = $_GET['id'];
         if (!runtime_curve_valid_id($id)) json_error('Bad id', 400);
-        $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, payload, meta, temps, share_token, notes FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
+        $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, payload, meta, temps, share_token, notes, light_id, (SELECT name FROM lights WHERE lights.id = runtime_curves.light_id AND lights.user_id = runtime_curves.user_id) AS light_name FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
         $s->execute([$uid, $id]);
         $r = $s->fetch();
         if (!$r) json_error('Not found', 404);
         $vals = json_decode((string)$r['payload'], true);
         json_out(['id' => $r['curve_id'], 'label' => $r['label'], 'group' => $r['group_name'], 'unit' => $r['unit'],
-                  'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'notes' => (string)($r['notes'] ?? ''),
+                  'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'notes' => (string)($r['notes'] ?? ''), 'lightId' => $r['light_id'] !== null && $r['light_name'] !== null ? (int)$r['light_id'] : null, 'lightName' => $r['light_name'],
                   'temps' => json_decode((string)($r['temps'] ?? ''), true) ?: [], 'values' => is_array($vals) ? $vals : []]);
     }
     $full = !empty($_GET['full']); // ?full=1 also returns every curve's values (the website uses this)
-    $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, meta, share_token, notes, updated_at, (temps IS NOT NULL) AS has_temps' . ($full ? ', payload, temps' : '') . ' FROM runtime_curves WHERE user_id = ? ORDER BY group_name, label');
+    $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, meta, share_token, notes, light_id, (SELECT name FROM lights WHERE lights.id = runtime_curves.light_id AND lights.user_id = runtime_curves.user_id) AS light_name, updated_at, (temps IS NOT NULL) AS has_temps' . ($full ? ', payload, temps' : '') . ' FROM runtime_curves WHERE user_id = ? ORDER BY group_name, label');
     $s->execute([$uid]);
     $items = [];
     foreach ($s->fetchAll() as $r) {
         $row = ['id' => $r['curve_id'], 'label' => $r['label'], 'group' => $r['group_name'], 'unit' => $r['unit'],
-                'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'notes' => (string)($r['notes'] ?? ''), 'updatedAt' => $r['updated_at'], 'hasTemps' => (bool)$r['has_temps']];
+                'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'notes' => (string)($r['notes'] ?? ''), 'lightId' => $r['light_id'] !== null && $r['light_name'] !== null ? (int)$r['light_id'] : null, 'lightName' => $r['light_name'], 'updatedAt' => $r['updated_at'], 'hasTemps' => (bool)$r['has_temps']];
         if ($full) {
             $v = json_decode((string)$r['payload'], true);
             [$dv, $di] = runtime_downsample(is_array($v) ? $v : [], (float)$r['interval_s']);
@@ -139,6 +140,27 @@ if (isset($_GET['note'])) {
     $e->execute([$uid, $nid]);
     if (!$e->fetchColumn()) json_error('Not found', 404);
     json_out(['id' => $nid, 'notes' => $notes]);
+}
+
+if (isset($_GET['light'])) {
+    // Attach a run to one of its owner's lights (or detach it with {"lightId":null}), like a flicker reading attached to a report.
+    $cid = $_GET['light'];
+    if (!runtime_curve_valid_id($cid)) json_error('Bad id', 400);
+    runtime_require_owner_or_super($db, $uid, $actorId);
+    $lb = body();
+    $lightId = isset($lb['lightId']) && $lb['lightId'] !== '' && $lb['lightId'] !== null ? (int)$lb['lightId'] : null;
+    $e = $db->prepare('SELECT 1 FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
+    $e->execute([$uid, $cid]);
+    if (!$e->fetchColumn()) json_error('Not found', 404);
+    $lname = null;
+    if ($lightId !== null) {
+        $l = $db->prepare('SELECT name FROM lights WHERE id = ? AND user_id = ?');
+        $l->execute([$lightId, $uid]);
+        $lname = $l->fetchColumn();
+        if ($lname === false) json_error('No such light', 404);
+    }
+    $db->prepare('UPDATE runtime_curves SET light_id = ? WHERE user_id = ? AND curve_id = ?')->execute([$lightId, $uid, $cid]);
+    json_out(['id' => $cid, 'lightId' => $lightId, 'lightName' => $lname]);
 }
 
 if (isset($_GET['rename'])) {

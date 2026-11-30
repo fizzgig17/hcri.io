@@ -459,6 +459,8 @@ function alignTemps(td, step, bins) {
   }
   return out;
 }
+// The Live note's details (cell, driver mode, what you are testing) as they stand now; a run keeps them as its note.
+function liveNoteNow() { try { var d = document.getElementById('liveDetails'); return d ? d.value.trim().slice(0, 2000) : ''; } catch (e) { return ''; } }
 function buildRun(ts, vs, started, ended, scale, trim, trimPeak, td) {
   var out = resample(ts, vs);
   if (!out) return null;
@@ -474,6 +476,7 @@ function buildRun(ts, vs, started, ended, scale, trim, trimPeak, td) {
     meta: { started: fmtTS(started), ended: fmtTS(ended), durationSeconds: dur, readings: ts.length, countsPerLumen: scale,
       trimmedLeadingSeconds: trimmed * step, source: 'tklamp web logger', label: label } };
   if (temps.length) run.temps = temps;
+  var note = liveNoteNow(); if (note) run.notes = note;   // the live note when the run ended is the run's note
   return run;
 }
 function csvWithTemps(run) {
@@ -679,6 +682,7 @@ function cutRun(full, idx) {
     meta: { started: fmtTS(started), ended: m.ended, durationSeconds: (vals.length - 1) * step, readings: m.readings, countsPerLumen: m.countsPerLumen,
       trimmedLeadingSeconds: idx * step, source: m.source, label: label } };
   if (full.temps && full.temps.length) nr.temps = full.temps.map(function (x) { return { ch: x.ch, name: x.name, values: x.values.slice(idx) }; });
+  if (full.notes) nr.notes = full.notes;
   return nr;
 }
 
@@ -736,6 +740,7 @@ function remoteId(label) {
 function makeShare(id) { return call('POST', '/v1/runtime?share=' + encodeURIComponent(id), {}).then(function (r) { return location.origin + '/?runtime=' + r.shareToken; }); }
 function uploadRun(run) {
   var item = { label: run.label, group: 'TKLamp', unit: 'lm', intervalSeconds: run.intervalSeconds, values: run.values };
+  if (run.notes) item.notes = run.notes;   // shows as the run's Note on hCRI.io
   if (run.temps && run.temps.length) item.temps = run.temps.map(function (x) { return { ch: x.ch, name: x.name, values: x.values }; });   // the temperatures, one per lumen reading
   return call('POST', '/v1/runtime', { items: [item] }).then(function (r) {
     if (r.skipped && r.skipped.length) throw new Error('hCRI.io skipped it: ' + r.skipped.map(function (s) { return s.reason || '?'; }).join('; '));

@@ -42,6 +42,13 @@ function runtime_curves_ensure(PDO $db): void {
             $db->exec('ALTER TABLE runtime_curves ADD UNIQUE KEY uq_rc_share (share_token)');
         }
     } catch (\Throwable $e) { /* run sql/runtime_curves.sql */ }
+    // The light a run belongs to (lights.id), like a flicker reading attached to a report. NULL = not attached.
+    try {
+        if (!$db->query("SHOW COLUMNS FROM runtime_curves LIKE 'light_id'")->fetch()) {
+            $db->exec('ALTER TABLE runtime_curves ADD COLUMN light_id INT NULL');
+            $db->exec('ALTER TABLE runtime_curves ADD KEY idx_rc_light (light_id)');
+        }
+    } catch (\Throwable $e) { /* run sql/runtime_curves.sql */ }
     // A free-text note on a run (cell, driver mode, what was tested): set on upload, edited later by the owner or a super admin.
     try {
         if (!$db->query("SHOW COLUMNS FROM runtime_curves LIKE 'notes'")->fetch()) $db->exec('ALTER TABLE runtime_curves ADD COLUMN notes TEXT NULL');
