@@ -102,6 +102,14 @@ $out = [
     'userName'          => $ownerName,
     'createdAt'         => $r['created_at'],
 ];
+// The lights this reading belongs to: private to its owner (and a super admin), never in a public view.
+if ($isSuper || ($myId > 0 && $myId === (int)$r['user_id'])) {
+    try {
+        $lq = $db->prepare('SELECT l.id, l.name FROM light_reports lr JOIN lights l ON l.id = lr.light_id WHERE lr.report_id = ? ORDER BY l.name');
+        $lq->execute([(int)$r['id']]);
+        $out['lights'] = array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name']], $lq->fetchAll());
+    } catch (\Throwable $e) { /* lights tables not created yet */ }
+}
 if (!empty($r['spd_data'])) {
     $pairs2 = json_decode($r['spd_data'], true);
     $out += spd_ler_fields($pairs2); // LER, from the full spectrum (before any 5 nm reduction below)
