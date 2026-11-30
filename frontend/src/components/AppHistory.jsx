@@ -1,6 +1,6 @@
 // frontend/src/components/AppHistory.jsx
 //
-// "App history": the readings and flickers a person's hCRI Companion app has backed up to their account
+// "App history": the readings, flickers and TKLamp runs a person's hCRI Companion app has backed up to their account
 // (private -- never shown on a public page). Used in two places:
 //   - Account settings, "App history" tab:  <AppHistory theme={T} />                (the signed-in person's own)
 //   - Admin panel, a user's detail panel:   <AppHistory theme={t} userId={u.id} />  (any user's, admins only)
@@ -263,12 +263,14 @@ export default function AppHistory({ theme: o, userId = null }) {
                 )}
                 <span style={{ fontSize: 12, color: o.dim, minWidth: 128 }}>{fmtTZ(it.savedAt, { dateStyle: 'medium', timeStyle: 'short' })}</span>
                 <span style={{ fontSize: 13, color: o.white, flex: '1 1 160px', minWidth: 120, wordBreak: 'break-word' }}>
-                  {it.kind === 'flicker' && <span style={chip}>flicker</span>}{it.label || '(unnamed)'}
+                  {it.kind === 'flicker' && <span style={chip}>flicker</span>}{it.kind === 'run' && <span style={chip}>run</span>}{it.label || '(unnamed)'}
                 </span>
                 {it.kind === 'reading' ? (
                   <span style={{ fontSize: 12 }}>
                     {fmt(it.cct)} K · Duv {fmt(it.duv, 4)} · Ra {fmt(it.ra)} · R9 {fmt(it.r9)}
                   </span>
+                ) : it.kind === 'run' ? (
+                  <span style={{ fontSize: 12 }}>{fmt(it.minutes, 1)} min · {fmt(it.startLm, 0)} → {fmt(it.endLm, 0)} lm</span>
                 ) : (
                   <span style={{ fontSize: 12 }}>{fmt(it.flicker?.hz, 1)} Hz · {fmt(it.flicker?.percent, 1)}%</span>
                 )}
@@ -282,6 +284,11 @@ export default function AppHistory({ theme: o, userId = null }) {
                       {fmt(it.lux, 1) !== '–' && <>Lux {fmt(it.lux, 1)} · </>}
                       {it.rf != null && <>Rf {fmt(it.rf)} · Rg {fmt(it.rg)} · </>}
                       <span title="Report id on hCRI.io">{it.reportId ? `Uploaded as report #${it.reportId}${it.reportIsPublic === false ? ' (private)' : ''}` : 'Not uploaded as a report'}</span>
+                    </div>
+                  )}
+                  {it.kind === 'run' && (
+                    <div style={kv}>
+                      TKLamp run · {fmt(it.points, 0)} readings · peak {fmt(it.peakLm, 0)} lm · {it.uploaded ? 'Sent to your Runtime list' : 'Not sent to your Runtime list'}
                     </div>
                   )}
                   {it.flicker && it.kind === 'reading' && <div style={kv}>Flicker: {fmt(it.flicker.hz, 1)} Hz · {fmt(it.flicker.percent, 1)}% · index {fmt(it.flicker.index, 3)}</div>}

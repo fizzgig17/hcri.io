@@ -9,6 +9,7 @@ declare(strict_types=1);
 // reports; until then the data is only ever returned to the user who stored it.
 
 const COMPANION_BACKUP_MAX_ITEM_BYTES = 262144;   // one reading with its spectrum is a few tens of KB
+const COMPANION_BACKUP_MAX_RUN_BYTES  = 2000000;  // a saved TKLamp run (ids start with "rt_"): a 24 hour run is ~0.5 MB
 const COMPANION_BACKUP_MAX_BATCH      = 25;       // items per request
 const COMPANION_BACKUP_MAX_PER_USER   = 5000;     // readings kept per account
 
@@ -41,9 +42,28 @@ function companion_backup_valid_id(mixed $id): bool {
 
 /**
  * Compact row for the website's "App history" list: the numbers and labels, without the spectrum.
- * $p is one decoded backup payload (a saved reading, or a saved flicker whose id starts with "fl_").
+ * $p is one decoded backup payload (a saved reading, a saved flicker whose id starts with "fl_", or a saved TKLamp run
+ * whose id starts with "rt_").
  */
 function companion_backup_summary(string $id, int $savedAt, array $p): array {
+    if (str_starts_with($id, 'rt_')) {
+        $vals = is_array($p['values'] ?? null) ? array_values(array_filter($p['values'], 'is_numeric')) : [];
+        $n = count($vals);
+        $iv = is_numeric($p['intervalSeconds'] ?? null) ? (float)$p['intervalSeconds'] : 0.0;
+        return [
+            'id'        => $id,
+            'kind'      => 'run',
+            'savedAt'   => $savedAt,
+            'label'     => mb_substr((string)($p['label'] ?? ''), 0, 200),
+            'points'    => $n,
+            'minutes'   => $n > 1 ? round(($n - 1) * $iv / 60.0, 2) : 0.0,
+            'startLm'   => $n ? (float)$vals[0] : null,
+            'endLm'     => $n ? (float)$vals[$n - 1] : null,
+            'peakLm'    => $n ? (float)max($vals) : null,
+            'uploaded'  => !empty($p['uploaded']),
+            'hasSpectrum' => false,
+        ];
+    }
     $isFlicker = str_starts_with($id, 'fl_');
     $res = is_array($p['result'] ?? null) ? $p['result'] : [];
     $fl  = $isFlicker ? ($p['flicker'] ?? null) : ($res['flicker'] ?? null);
@@ -183,6 +203,7 @@ function companion_backup_convert_items(PDO $db, int $uid, array $ids): array {
     foreach (array_slice($ids, 0, 25) as $id) {
         if (!companion_backup_valid_id($id)) continue;
         if (str_starts_with($id, 'fl_')) { $out[] = ['id' => $id, 'status' => 'skipped', 'message' => 'Flickers cannot be converted to reports']; continue; }
+        if (str_starts_with($id, 'rt_')) { $out[] = ['id' => $id, 'status' => 'skipped', 'message' => 'Runs cannot be converted to reports']; continue; }
         $sel->execute([$uid, $id]);
         $raw = $sel->fetchColumn();
         $p = $raw === false ? null : json_decode((string)$raw, true);

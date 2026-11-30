@@ -480,6 +480,18 @@ export default function RuntimeTab({ T, isAdmin }) {
       setMsg(`Duration set to ${mins} min.`);
     } catch (e) { setErr(e.message); }
   };
+  const rename = async (c) => {
+    const a = window.prompt(forUser ? 'New name for this runtime (super admin: renaming another user\'s):' : 'New name for this runtime:', c.label);
+    const label = (a || '').trim();
+    if (!label || label === c.label) return;
+    setErr(''); setMsg('');
+    try {
+      const r = await api.post(fu('/runtime?rename=' + encodeURIComponent(c.id)), { label });
+      await load();
+      if (r && r.id) { if (rt) setRt(r.id); setSel((x) => x.map((i) => (i === c.id ? r.id : i))); }   // a curve's id follows its name
+      setMsg('Renamed.');
+    } catch (e) { setErr(e.message); }
+  };
   const trim = async (id) => {
     setErr(''); setMsg('');
     try {
@@ -516,6 +528,7 @@ export default function RuntimeTab({ T, isAdmin }) {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {shareBtn([c.id], c.shareToken ? 'Copy share link' : 'Share link')}
           {c.shareToken && <button style={btn('dim')} onClick={() => unshare(c.id)}>Stop sharing</button>}
+          <button style={btn('dim')} onClick={() => rename(c)} title="Change this run's name (a share link keeps working; an old address with the old name does not)">Rename…</button>
           <button style={btn('dim')} onClick={() => setDuration(c)} title="Fix the time spacing if the length is wrong">Set duration…</button>
           <button style={btn('dim')} onClick={() => trim(c.id)} title="Drops the near-dark readings before the light came on">Trim leading zeros</button>
           <button style={btn('bad')} onClick={() => remove([c.id])}>Delete</button>
@@ -642,6 +655,7 @@ export default function RuntimeTab({ T, isAdmin }) {
           padding: '10px 14px calc(10px + env(safe-area-inset-bottom))', background: T.surface2, borderTop: `1px solid ${T.border}` }}>
           <span style={{ fontSize: 13, color: T.dim }}>{sel.length} selected</span>
           <button style={btn('dim')} onClick={() => setSel([])}>Clear</button>
+          {sel.length === 1 && byId[sel[0]] && <button style={btn('dim')} onClick={() => rename(byId[sel[0]])}>Rename…</button>}
           <button style={btn('bad')} onClick={() => remove(sel)}>Delete</button>
           <button style={btn('accent', sel.length < 2 || sel.length > 12)} disabled={sel.length < 2 || sel.length > 12} title={sel.length > 12 ? 'Compare takes up to 12 lights' : ''} onClick={() => { remember(); setComparing(true); }}>{sel.length > 12 ? 'Compare (max 12)' : 'Compare →'}</button>
         </div>

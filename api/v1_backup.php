@@ -9,6 +9,7 @@ declare(strict_types=1);
 //   (The app can never delete backed-up items: a {"delete":[...]} request is accepted but ignored. Only the signed-in
 //    person can delete them, from their App history page on hCRI.io.)
 //
+// Ids: a saved reading uses the app's own id, "fl_<id>" is a saved flicker and "rt_<id>" a saved TKLamp run.
 // What is stored is private to the token's owner: it is not a report and never appears on any public page.
 // Items are upserted by id, so repeating a request is harmless (the app retries until it succeeds).
 
@@ -91,7 +92,8 @@ foreach ($b['items'] as $it) {
     $id = is_array($it) ? ($it['id'] ?? null) : null;
     if (!companion_backup_valid_id($id) || !isset($it['reading']) || !is_array($it['reading'])) { $skipped[] = is_string($id) ? $id : '?'; continue; }
     $json = json_encode($it['reading'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false || strlen($json) > COMPANION_BACKUP_MAX_ITEM_BYTES) { $skipped[] = $id; continue; }
+    $maxBytes = str_starts_with($id, 'rt_') ? COMPANION_BACKUP_MAX_RUN_BYTES : COMPANION_BACKUP_MAX_ITEM_BYTES;
+    if ($json === false || strlen($json) > $maxBytes) { $skipped[] = $id; continue; }
     $exists->execute([$uid, $id]);
     $isNew = !$exists->fetchColumn();
     if ($isNew && $have >= COMPANION_BACKUP_MAX_PER_USER) { $skipped[] = $id; continue; }
