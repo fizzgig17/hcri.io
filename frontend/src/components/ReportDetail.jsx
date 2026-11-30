@@ -886,6 +886,14 @@ export default function ReportDetail({ report, allReports = [], isGuest = false,
                 onMetaSave && onMetaSave({ ...report, label: val });
               }}
             />
+            {Array.isArray(report.lights) && report.lights.length > 0 && (
+              <div style={{ fontSize: 13, color: U.dim, fontFamily: 'monospace', marginBottom: 2 }}>
+                {report.lights.length === 1 ? 'Light: ' : 'Lights: '}
+                {report.lights.map((l, i) => (
+                  <span key={l.id}>{i > 0 && ', '}<a href={`?explore=lights&light=${l.id}`} style={{ color: U.accent, fontWeight: 700 }}>{l.name}</a></span>
+                ))}
+              </div>
+            )}
             <div style={{ fontSize: 13, color: U.dim, fontWeight: 500, fontFamily: 'monospace' }}>
               {report.sourceType?.toUpperCase()} · {fmtTZ((report.createdAt || '').replace(' ', 'T'))}
               {report.instrumentModel && (
