@@ -173,18 +173,28 @@ function RunPreview({ r, T, link }) {
   if (v.length < 2) return null;
   const W = 300, H = 56, peak = Math.max(...v, 1);
   const d = v.map((y, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * W).toFixed(1)},${(H - 3 - (y / peak) * (H - 6)).toFixed(1)}`).join(' ');
-  const fmtLm = (x) => (x == null ? '–' : Math.round(x));
+  const fmtLm = (x) => (x == null ? '–' : x < 10 && x > 0 ? x.toFixed(1) : Math.round(x));
   const left = r.startLm > 0 && r.endLm != null ? Math.round((r.endLm / r.startLm) * 100) : null;
+  const mins = Number(r.minutes) || 0;
+  const fmtMin = (x) => (x >= 100 ? Math.round(x) : Math.round(x * 10) / 10);
+  const yl = { fontSize: 10, lineHeight: 1, textAlign: 'right', color: T.dim };
   return (
     <a href={link} style={{ flexBasis: '100%', display: 'block', textDecoration: 'none', color: T.dim }} title="Open this run">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${r.label} output over time`}
-        style={{ width: '100%', height: H, display: 'block', background: T.surface, border: `1px solid ${T.border}`, borderRadius: 6 }}>
-        <path d={d} fill="none" stroke={T.accent} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 2 }}>
-        <span>0 min</span>
-        <span>{fmtLm(r.startLm)} → {fmtLm(r.endLm)} lm{left != null ? ` (${left}% left)` : ''} · peak {fmtLm(r.peakLm)}</span>
-        <span>{r.minutes} min</span>
+      <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 30, height: H, padding: '1px 0' }}>
+          <span style={yl}>{fmtLm(peak)}</span><span style={yl}>{fmtLm(peak / 2)}</span><span style={yl}>0</span>
+        </div>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${r.label} output over time`}
+          style={{ flex: 1, minWidth: 0, height: H, display: 'block', background: T.surface, border: `1px solid ${T.border}`, borderRadius: 6 }}>
+          <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke={T.border} strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+          <path d={d} fill="none" stroke={T.accent} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+        </svg>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, marginTop: 2, paddingLeft: 34 }}>
+        <span>0 min</span><span>{fmtMin(mins / 2)} min</span><span>{fmtMin(mins)} min</span>
+      </div>
+      <div style={{ fontSize: 11, marginTop: 3, textAlign: 'center' }}>
+        Start {fmtLm(r.startLm)} lm → End {fmtLm(r.endLm)} lm{left != null ? ` (${left}% left)` : ''} · Peak {fmtLm(r.peakLm)} lm
       </div>
     </a>
   );
