@@ -892,6 +892,11 @@ export default function ReportDetail({ report, allReports = [], isGuest = false,
                 {report.lights.map((l, i) => (
                   <span key={l.id}>{i > 0 && ', '}<a href={`?explore=lights&light=${l.id}`} style={{ color: U.accent, fontWeight: 700 }}>{l.name}</a></span>
                 ))}
+                {report.lights.some((l) => l.runs > 0) && (
+                  <span style={{ marginLeft: 8, fontStyle: 'italic' }}>
+                    · click {report.lights.length === 1 ? 'the light' : 'a light'} to see its runtime{report.lights.reduce((n, l) => n + (l.runs || 0), 0) > 1 ? 's' : ''} ({report.lights.filter((l) => l.runs > 0).map((l) => `${l.name}: ${l.runs}`).join(', ')})
+                  </span>
+                )}
               </div>
             )}
             <div style={{ fontSize: 13, color: U.dim, fontWeight: 500, fontFamily: 'monospace' }}>
