@@ -193,20 +193,21 @@ function RunPreview({ r, T, link }) {
 // ── Runs (TKLamp runtime curves) attached to a light: links to each run, attach / detach. Owner's own view only. ──────────
 function LightRuns({ light, T, reload }) {
   const runs = light.runs || [];
+  const fu = (url) => (light.mine === false && light.userId ? url + (url.includes('?') ? '&' : '?') + 'for_user=' + light.userId : url);   // a super admin working on someone else's light
   const [attaching, setAttaching] = useState(false);
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const openAttach = async () => {
     setAttaching(true); setErr('');
-    try { const d = await api.get('/runtime'); setRows((d.items || []).filter((c) => c.lightId == null)); } catch (e) { setErr(e.message); }
+    try { const d = await api.get(fu('/runtime')); setRows((d.items || []).filter((c) => c.lightId == null)); } catch (e) { setErr(e.message); }
   };
   const attach = async (c) => {
-    try { await api.post(`/runtime?light=${encodeURIComponent(c.id)}`, { lightId: light.id }); setAttaching(false); reload(); } catch (e) { setErr(e.message); }
+    try { await api.post(fu(`/runtime?light=${encodeURIComponent(c.id)}`), { lightId: light.id }); setAttaching(false); reload(); } catch (e) { setErr(e.message); }
   };
   const detach = async (c) => {
-    try { await api.post(`/runtime?light=${encodeURIComponent(c.id)}`, { lightId: null }); reload(); } catch (e) { setErr(e.message); }
+    try { await api.post(fu(`/runtime?light=${encodeURIComponent(c.id)}`), { lightId: null }); reload(); } catch (e) { setErr(e.message); }
   };
-  const link = (id) => `?explore=runtime&rt=${encodeURIComponent(id)}`;
+  const link = (id) => `?explore=runtime&rt=${encodeURIComponent(id)}` + (light.mine === false && light.userId ? `&for=${light.userId}` : '');
   return (
     <div style={{ margin: '4px 0 14px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
