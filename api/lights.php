@@ -86,6 +86,18 @@ if ($path === '/suggest' && $m === 'POST') {
 if (!preg_match('#^/(\d+)(?:/(categories|share_tokens)|/reports(?:/([A-Za-z0-9]+))?)?$#', $path, $pm)) json_error('Not found', 404);
 $lid = (int)$pm[1];
 $light = lights_owned($db, $uid, $lid);
+// A super admin may open (read-only) another user's light, e.g. from a reading's or a run's "Light:" link.
+if (!$light && $m === 'GET' && !preg_match('#/reports|/categories|/share_tokens#', $path)) {
+    try {
+        $sa = $db->prepare('SELECT is_super_admin FROM users WHERE id = ?');
+        $sa->execute([$uid]);
+        if ((int)$sa->fetchColumn() === 1) {
+            $ls = $db->prepare('SELECT * FROM lights WHERE id = ?');
+            $ls->execute([$lid]);
+            $light = $ls->fetch() ?: null;
+        }
+    } catch (\Throwable $e) { $light = null; }
+}
 if (!$light) json_error('Not found', 404);
 $sub = $pm[2] ?? '';
 if ($sub === 'categories' && $m === 'POST') {
@@ -105,7 +117,7 @@ $isReports = (bool)preg_match('#/reports#', $path);
 $rkey = $pm[3] ?? '';
 
 if (!$isReports) {
-    if ($m === 'GET') json_out(lights_summary($db, $light, true));
+    if ($m === 'GET') json_out(lights_summary($db, $light, true) + ['userId' => (int)$light['user_id'], 'mine' => (int)$light['user_id'] === $uid]);
     if ($m === 'PATCH') {
         $c = lights_clean(body(), $light);
         if ($c['name'] === '') json_error("'name' cannot be empty");
