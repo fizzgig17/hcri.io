@@ -107,7 +107,13 @@ if ($isSuper || ($myId > 0 && $myId === (int)$r['user_id'])) {
     try {
         $lq = $db->prepare('SELECT l.id, l.name FROM light_reports lr JOIN lights l ON l.id = lr.light_id WHERE lr.report_id = ? ORDER BY l.name');
         $lq->execute([(int)$r['id']]);
-        $out['lights'] = array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name']], $lq->fetchAll());
+        $out['lights'] = array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name'], 'runs' => 0], $lq->fetchAll());
+        try {   // how many runtime curves (TKLamp runs) each of those lights has
+            if ($out['lights']) {
+                $rq = $db->prepare('SELECT COUNT(*) FROM runtime_curves WHERE user_id = ? AND light_id = ?');
+                foreach ($out['lights'] as $i => $lt) { $rq->execute([(int)$r['user_id'], $lt['id']]); $out['lights'][$i]['runs'] = (int)$rq->fetchColumn(); }
+            }
+        } catch (\Throwable $e) { /* no runtime table / column yet: no runs */ }
     } catch (\Throwable $e) { /* lights tables not created yet */ }
 }
 if (!empty($r['spd_data'])) {
