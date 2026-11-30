@@ -133,6 +133,8 @@ function lights_summary(PDO $db, array $l, bool $detail, bool $publicOnly = fals
     ];
     foreach (LIGHT_METRICS as $m) $out['series'][$m] = array_map(fn($r) => $r[$m], $readings);
     if ($detail) $out['readings'] = $readings;
+    // The owner's runtime curves (TKLamp runs) attached to this light; never part of the public view.
+    if ($detail && !$publicOnly) $out['runs'] = lights_runs($db, (int)$l['id'], (int)$l['user_id']);
     else foreach ($out['latest'] ? [0] : [] as $_) { unset($out['latest']['spd']); }
     return $out;
 }
@@ -238,4 +240,20 @@ function lights_parse_tokens(PDO $db, string $raw): array {
         if ($id) $out[$id] = $m[2];
     }
     return $out;
+}
+
+
+/** Runtime curves attached to a light (no values): id, label, length in minutes, points, note. Empty if the runtime table or column isn't there yet. */
+function lights_runs(PDO $db, int $lightId, int $userId): array {
+    try {
+        require_once __DIR__ . '/runtime_curves.php';
+        runtime_curves_ensure($db);
+        $s = $db->prepare('SELECT curve_id, label, interval_s, points, notes FROM runtime_curves WHERE user_id = ? AND light_id = ? ORDER BY label');
+        $s->execute([$userId, $lightId]);
+        return array_map(fn($r) => [
+            'id' => $r['curve_id'], 'label' => $r['label'], 'points' => (int)$r['points'],
+            'minutes' => (int)$r['points'] > 1 ? round(((int)$r['points'] - 1) * (float)$r['interval_s'] / 60.0, 1) : 0.0,
+            'notes' => (string)($r['notes'] ?? ''),
+        ], $s->fetchAll());
+    } catch (\Throwable $e) { return []; }
 }

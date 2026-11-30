@@ -726,9 +726,16 @@ def login(site, cfg):
     return tok
 
 
-def upload(site, token, label, step, vals):
-    r = api(site, token, "POST", "/v1/runtime", {"items": [{"label": label, "group": "TKLamp", "unit": "lm",
-                                                           "intervalSeconds": step, "values": vals}]})
+# The Live note's details (cell, driver mode, what is being tested) as last typed or loaded. The run keeps whatever it was
+# when the run ended (meta["notes"]) and sends it as the run's note when it is uploaded.
+LIVE_NOTE = {"details": ""}
+
+
+def upload(site, token, label, step, vals, notes=None):
+    item = {"label": label, "group": "TKLamp", "unit": "lm", "intervalSeconds": step, "values": vals}
+    if notes and str(notes).strip():
+        item["notes"] = str(notes).strip()[:2000]
+    r = api(site, token, "POST", "/v1/runtime", {"items": [item]})
     if r.get("skipped"):
         raise RuntimeError("hCRI.io skipped it: " + "; ".join(s.get("reason", "?") for s in r["skipped"]))
     return r
@@ -792,6 +799,8 @@ def build_run(pts, started, ended, scale, trim=True, trim_peak=False):
             "countsPerLumen": scale, "trimmedLeadingSeconds": trimmed * step, "source": "tklamp_live.py"}
     label = f"TKLamp run {started.strftime('%Y-%m-%d %H:%M')}"
     meta["label"] = label
+    if LIVE_NOTE["details"].strip():
+        meta["notes"] = LIVE_NOTE["details"].strip()   # the live note as it stood when the run ended
     return {"label": label, "intervalSeconds": step, "unit": "lm", "values": vals, "meta": meta}
 
 
@@ -818,7 +827,7 @@ def finish(args, cfg, label, step, vals, meta, base):
         print(f"Not uploaded. Later:  python {os.path.basename(sys.argv[0])} --upload {json_path}")
         return
     try:
-        upload(site, token, label, step, vals)
+        upload(site, token, label, step, vals, meta.get("notes"))
         print("Uploaded. It is in your Runtime list on hCRI.io (Explore > Runtime). Same name replaces an earlier run.")
         if yes("Make a share link?", default=False):
             print("Share link:", share_link(site, token, label))
@@ -1382,6 +1391,7 @@ class TkApp:
             messagebox.showerror("Live station", str(e))
             return
         self.live_btn.config(text="Live: on" if info.get("enabled") else "Live: off")
+        LIVE_NOTE["details"] = str((info.get("info") or {}).get("details") or "")
         self.stop_mon()   # so the live reading starts again (or stops) right away
         self.msg("Live station is on: watch at " + str(info.get("url")) if info.get("enabled") else "Live station is off.")
 
@@ -1413,6 +1423,7 @@ class TkApp:
             return
         try:
             api(self.site, self.token(), "POST", "/v1/live", {"action": "info", "title": title.strip(), "details": details.strip()})
+            LIVE_NOTE["details"] = details.strip()
             self.msg("Live note saved.")
         except RuntimeError as e:
             messagebox.showerror("Live station", str(e))
@@ -1919,7 +1930,7 @@ class TkApp:
         if also:
             def job():
                 site, tok = self.site, self.token()
-                upload(site, tok, new, r["intervalSeconds"], r["values"])
+                upload(site, tok, new, r["intervalSeconds"], r["values"], (r.get("meta") or {}).get("notes"))
                 nid = remote_id(site, tok, new)
                 api(site, tok, "POST", "/v1/runtime?delete=" + rem["id"])
                 return nid
@@ -1959,7 +1970,7 @@ class TkApp:
 
         def job():
             site, tok = self.site, self.token()
-            upload(site, tok, r["label"], r["intervalSeconds"], r["values"])
+            upload(site, tok, r["label"], r["intervalSeconds"], r["values"], (r.get("meta") or {}).get("notes"))
             rid = remote_id(site, tok, r["label"])
             url = make_share(site, tok, rid) if share else None
             return rid, url
@@ -2257,6 +2268,7 @@ def main():
                 api(live_site, live_token, "POST", "/v1/live", {"action": "info",
                     "title": cur.get("title", "") if args.live_title is None else args.live_title,
                     "details": cur.get("details", "") if args.live_details is None else args.live_details})
+                LIVE_NOTE["details"] = str(cur.get("details", "") if args.live_details is None else args.live_details)
             except RuntimeError as e:
                 print("Could not set the live note:", e)
         res = live(ser, scale, limits, spool_path, not args.no_readout,

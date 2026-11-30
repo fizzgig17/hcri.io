@@ -113,6 +113,7 @@ if (!$isReports) {
         json_out(lights_summary($db, lights_owned($db, $uid, $lid), true));
     }
     if ($m === 'DELETE') {   // only the grouping goes; the readings themselves are never touched
+        try { $db->prepare('UPDATE runtime_curves SET light_id = NULL WHERE light_id = ? AND user_id = ?')->execute([$lid, $uid]); } catch (\Throwable $e) {}   // its runs stay, just unattached
         $db->prepare('DELETE FROM light_reports WHERE light_id=?')->execute([$lid]);
         $db->prepare('DELETE FROM lights WHERE id=?')->execute([$lid]);
         json_out(['deleted' => true]);

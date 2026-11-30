@@ -167,6 +167,58 @@ function LightCard({ light, T, onOpen, checked, onCheck, compact }) {
   );
 }
 
+// ── Runs (TKLamp runtime curves) attached to a light: links to each run, attach / detach. Owner's own view only. ──────────
+function LightRuns({ light, T, reload }) {
+  const runs = light.runs || [];
+  const [attaching, setAttaching] = useState(false);
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const openAttach = async () => {
+    setAttaching(true); setErr('');
+    try { const d = await api.get('/runtime'); setRows((d.items || []).filter((c) => c.lightId == null)); } catch (e) { setErr(e.message); }
+  };
+  const attach = async (c) => {
+    try { await api.post(`/runtime?light=${encodeURIComponent(c.id)}`, { lightId: light.id }); setAttaching(false); reload(); } catch (e) { setErr(e.message); }
+  };
+  const detach = async (c) => {
+    try { await api.post(`/runtime?light=${encodeURIComponent(c.id)}`, { lightId: null }); reload(); } catch (e) { setErr(e.message); }
+  };
+  const link = (id) => `?explore=runtime&rt=${encodeURIComponent(id)}`;
+  return (
+    <div style={{ margin: '4px 0 14px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Runtime ({runs.length}) <span style={{ color: T.dim, fontWeight: 400 }}>· TKLamp runs of this light</span></div>
+        {!attaching && <button onClick={openAttach} style={btnS(T)}>＋ Attach run</button>}
+      </div>
+      {err && <div style={{ color: T.bad, fontSize: 12, marginBottom: 6 }}>{err}</div>}
+      {runs.map((r) => (
+        <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: `1px solid ${T.border}`, flexWrap: 'wrap' }}>
+          <a href={link(r.id)} style={{ color: T.accent, fontSize: 13, fontWeight: 700, flex: '1 1 160px', textDecoration: 'underline', wordBreak: 'break-word' }}>{r.label}</a>
+          <span style={{ fontSize: 12, color: T.dim }}>{r.minutes} min · {r.points} readings</span>
+          <button onClick={() => detach(r)} style={btnS(T)} title="The run itself is kept; it just stops belonging to this light">Detach</button>
+        </div>
+      ))}
+      {!runs.length && !attaching && <div style={{ fontSize: 12, color: T.dim, fontStyle: 'italic' }}>No runs attached. Use “Attach run”, or open a run in Explore → Runtime and choose “Attach to light”.</div>}
+      {attaching && (
+        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 8, padding: 10, marginTop: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>Attach one of your runs to this light</span>
+            <button onClick={() => setAttaching(false)} style={btnS(T)}>Cancel</button>
+          </div>
+          {rows == null && !err && <div style={{ color: T.dim, fontSize: 13 }}>Loading…</div>}
+          {rows && !rows.length && <div style={{ color: T.dim, fontSize: 13 }}>You have no runs that aren't already attached to a light.</div>}
+          <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+            {(rows || []).map((c) => (
+              <div key={c.id} role="button" tabIndex={0} onClick={() => attach(c)} onKeyDown={(e) => { if (e.key === 'Enter') attach(c); }}
+                style={{ padding: '7px 4px', borderBottom: `1px solid ${T.border}`, cursor: 'pointer', fontSize: 13 }}>{c.label}</div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Detail ───────────────────────────────────────────────────────────────────
 const urlTokens = () => { try { return new URLSearchParams(window.location.search).get('t') || ''; } catch { return ''; } };
 
@@ -265,6 +317,7 @@ function LightDetail({ id, T, onBack, onChanged, pub }) {
         )}
       </div>
 
+      {!pub && <LightRuns light={light} T={T} reload={load} />}
       {R.length === 0 ? <div style={{ color: T.dim, fontSize: 13, fontStyle: 'italic' }}>No readings in this light yet.</div> : (
         <>
           <div style={{ fontSize: 12, color: T.dim, marginBottom: 6 }}>
