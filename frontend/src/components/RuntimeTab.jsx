@@ -488,7 +488,7 @@ export default function RuntimeTab({ T, isAdmin }) {
     try {
       const r = await api.post(fu('/runtime?rename=' + encodeURIComponent(c.id)), { label });
       await load();
-      if (r && r.id) setRt(r.id);   // a curve's id follows its name
+      if (r && r.id) { if (rt) setRt(r.id); setSel((x) => x.map((i) => (i === c.id ? r.id : i))); }   // a curve's id follows its name
       setMsg('Renamed.');
     } catch (e) { setErr(e.message); }
   };
@@ -655,6 +655,7 @@ export default function RuntimeTab({ T, isAdmin }) {
           padding: '10px 14px calc(10px + env(safe-area-inset-bottom))', background: T.surface2, borderTop: `1px solid ${T.border}` }}>
           <span style={{ fontSize: 13, color: T.dim }}>{sel.length} selected</span>
           <button style={btn('dim')} onClick={() => setSel([])}>Clear</button>
+          {sel.length === 1 && byId[sel[0]] && <button style={btn('dim')} onClick={() => rename(byId[sel[0]])}>Rename…</button>}
           <button style={btn('bad')} onClick={() => remove(sel)}>Delete</button>
           <button style={btn('accent', sel.length < 2 || sel.length > 12)} disabled={sel.length < 2 || sel.length > 12} title={sel.length > 12 ? 'Compare takes up to 12 lights' : ''} onClick={() => { remember(); setComparing(true); }}>{sel.length > 12 ? 'Compare (max 12)' : 'Compare →'}</button>
         </div>
