@@ -248,12 +248,19 @@ function lights_runs(PDO $db, int $lightId, int $userId): array {
     try {
         require_once __DIR__ . '/runtime_curves.php';
         runtime_curves_ensure($db);
-        $s = $db->prepare('SELECT curve_id, label, interval_s, points, notes FROM runtime_curves WHERE user_id = ? AND light_id = ? ORDER BY label');
+        $s = $db->prepare('SELECT curve_id, label, interval_s, points, notes, payload FROM runtime_curves WHERE user_id = ? AND light_id = ? ORDER BY label');
         $s->execute([$userId, $lightId]);
-        return array_map(fn($r) => [
-            'id' => $r['curve_id'], 'label' => $r['label'], 'points' => (int)$r['points'],
-            'minutes' => (int)$r['points'] > 1 ? round(((int)$r['points'] - 1) * (float)$r['interval_s'] / 60.0, 1) : 0.0,
-            'notes' => (string)($r['notes'] ?? ''),
-        ], $s->fetchAll());
+        return array_map(function ($r) {
+            $v = json_decode((string)$r['payload'], true);
+            $v = is_array($v) ? array_values(array_filter($v, 'is_numeric')) : [];
+            [$dv, $di] = runtime_downsample($v, (float)$r['interval_s'], 240);   // a small curve for the preview
+            return [
+                'id' => $r['curve_id'], 'label' => $r['label'], 'points' => (int)$r['points'],
+                'minutes' => (int)$r['points'] > 1 ? round(((int)$r['points'] - 1) * (float)$r['interval_s'] / 60.0, 1) : 0.0,
+                'notes' => (string)($r['notes'] ?? ''),
+                'startLm' => $v ? (float)$v[0] : null, 'endLm' => $v ? (float)$v[count($v) - 1] : null, 'peakLm' => $v ? (float)max($v) : null,
+                'preview' => ['values' => array_map('floatval', $dv), 'intervalSeconds' => round($di, 3)],
+            ];
+        }, $s->fetchAll());
     } catch (\Throwable $e) { return []; }
 }

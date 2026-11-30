@@ -167,6 +167,29 @@ function LightCard({ light, T, onOpen, checked, onCheck, compact }) {
   );
 }
 
+// A small output-over-time preview of one attached run: lumens from 0 up to its peak, minutes along the bottom. Click it to open the run.
+function RunPreview({ r, T, link }) {
+  const v = (r.preview && r.preview.values) || [];
+  if (v.length < 2) return null;
+  const W = 300, H = 56, peak = Math.max(...v, 1);
+  const d = v.map((y, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * W).toFixed(1)},${(H - 3 - (y / peak) * (H - 6)).toFixed(1)}`).join(' ');
+  const fmtLm = (x) => (x == null ? '–' : Math.round(x));
+  const left = r.startLm > 0 && r.endLm != null ? Math.round((r.endLm / r.startLm) * 100) : null;
+  return (
+    <a href={link} style={{ flexBasis: '100%', display: 'block', textDecoration: 'none', color: T.dim }} title="Open this run">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${r.label} output over time`}
+        style={{ width: '100%', height: H, display: 'block', background: T.surface, border: `1px solid ${T.border}`, borderRadius: 6 }}>
+        <path d={d} fill="none" stroke={T.accent} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 2 }}>
+        <span>0 min</span>
+        <span>{fmtLm(r.startLm)} → {fmtLm(r.endLm)} lm{left != null ? ` (${left}% left)` : ''} · peak {fmtLm(r.peakLm)}</span>
+        <span>{r.minutes} min</span>
+      </div>
+    </a>
+  );
+}
+
 // ── Runs (TKLamp runtime curves) attached to a light: links to each run, attach / detach. Owner's own view only. ──────────
 function LightRuns({ light, T, reload }) {
   const runs = light.runs || [];
@@ -196,6 +219,7 @@ function LightRuns({ light, T, reload }) {
           <a href={link(r.id)} style={{ color: T.accent, fontSize: 13, fontWeight: 700, flex: '1 1 160px', textDecoration: 'underline', wordBreak: 'break-word' }}>{r.label}</a>
           <span style={{ fontSize: 12, color: T.dim }}>{r.minutes} min · {r.points} readings</span>
           <button onClick={() => detach(r)} style={btnS(T)} title="The run itself is kept; it just stops belonging to this light">Detach</button>
+          <RunPreview r={r} T={T} link={link(r.id)} />
         </div>
       ))}
       {!runs.length && !attaching && <div style={{ fontSize: 12, color: T.dim, fontStyle: 'italic' }}>No runs attached. Use “Attach run”, or open a run in Explore → Runtime and choose “Attach to light”.</div>}
