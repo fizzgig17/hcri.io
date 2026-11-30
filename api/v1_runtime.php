@@ -19,6 +19,7 @@ declare(strict_types=1);
 //   POST   /api/v1/runtime?share=<id>           -> {"shareToken":"..."}  (makes or reuses the curve's share link token)
 //   POST   /api/v1/runtime?unshare=<id>         -> {"shareToken":null}   (stops sharing; old links stop working)
 //   POST   /api/v1/runtime?trim=<id>            -> {"trimmed":N,"points":M}  (drops the near-dark readings before the light came on)
+//   POST   /api/v1/runtime?note=<id>    {"notes":"..."}   -> {"id","notes"}   (edit a curve's note; empty clears it; an upload may also carry "notes")
 //   POST   /api/v1/runtime?rename=<id>  {"label":"New name"}   -> {"id":"<new id>","label":...}   (rename a curve; its share link keeps working)
 //   DELETE /api/v1/runtime?id=<id>              -> {"deleted":1}   (or POST ?delete=<id>)
 //
@@ -72,22 +73,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (isset($_GET['id'])) {
         $id = $_GET['id'];
         if (!runtime_curve_valid_id($id)) json_error('Bad id', 400);
-        $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, payload, meta, temps, share_token FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
+        $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, payload, meta, temps, share_token, notes FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
         $s->execute([$uid, $id]);
         $r = $s->fetch();
         if (!$r) json_error('Not found', 404);
         $vals = json_decode((string)$r['payload'], true);
         json_out(['id' => $r['curve_id'], 'label' => $r['label'], 'group' => $r['group_name'], 'unit' => $r['unit'],
-                  'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null,
+                  'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'notes' => (string)($r['notes'] ?? ''),
                   'temps' => json_decode((string)($r['temps'] ?? ''), true) ?: [], 'values' => is_array($vals) ? $vals : []]);
     }
     $full = !empty($_GET['full']); // ?full=1 also returns every curve's values (the website uses this)
-    $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, meta, share_token, updated_at, (temps IS NOT NULL) AS has_temps' . ($full ? ', payload, temps' : '') . ' FROM runtime_curves WHERE user_id = ? ORDER BY group_name, label');
+    $s = $db->prepare('SELECT curve_id, label, group_name, unit, interval_s, points, meta, share_token, notes, updated_at, (temps IS NOT NULL) AS has_temps' . ($full ? ', payload, temps' : '') . ' FROM runtime_curves WHERE user_id = ? ORDER BY group_name, label');
     $s->execute([$uid]);
     $items = [];
     foreach ($s->fetchAll() as $r) {
         $row = ['id' => $r['curve_id'], 'label' => $r['label'], 'group' => $r['group_name'], 'unit' => $r['unit'],
-                'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'updatedAt' => $r['updated_at'], 'hasTemps' => (bool)$r['has_temps']];
+                'intervalSeconds' => (float)$r['interval_s'], 'points' => (int)$r['points'], 'meta' => json_decode((string)$r['meta'], true) ?: new stdClass(), 'shareToken' => $r['share_token'] ?? null, 'notes' => (string)($r['notes'] ?? ''), 'updatedAt' => $r['updated_at'], 'hasTemps' => (bool)$r['has_temps']];
         if ($full) {
             $v = json_decode((string)$r['payload'], true);
             [$dv, $di] = runtime_downsample(is_array($v) ? $v : [], (float)$r['interval_s']);
@@ -118,15 +119,32 @@ if (isset($_GET['delete'])) {   // same as DELETE ?id=, for clients and hosts th
     json_out(['deleted' => $d->rowCount()]);
 }
 
+// The owner can change their own curves' name and note; changing another user's takes the super-admin role.
+function runtime_require_owner_or_super(PDO $db, int $uid, int $actorId): void {
+    if ($uid === $actorId) return;
+    $sa = $db->prepare('SELECT is_super_admin FROM users WHERE id = ?');
+    $sa->execute([$actorId]);
+    if ((int)$sa->fetchColumn() !== 1) json_error('Only a super admin can change another user\'s runtime', 403);
+}
+
+if (isset($_GET['note'])) {
+    $nid = $_GET['note'];
+    if (!runtime_curve_valid_id($nid)) json_error('Bad id', 400);
+    runtime_require_owner_or_super($db, $uid, $actorId);
+    $nb = body();
+    $notes = mb_substr(trim((string)($nb['notes'] ?? '')), 0, 2000, 'UTF-8');
+    $u = $db->prepare('UPDATE runtime_curves SET notes = ? WHERE user_id = ? AND curve_id = ?');
+    $u->execute([$notes === '' ? null : $notes, $uid, $nid]);
+    $e = $db->prepare('SELECT 1 FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
+    $e->execute([$uid, $nid]);
+    if (!$e->fetchColumn()) json_error('Not found', 404);
+    json_out(['id' => $nid, 'notes' => $notes]);
+}
+
 if (isset($_GET['rename'])) {
-    // The owner can rename their own curves; renaming another user's takes the super-admin role.
     $rid = $_GET['rename'];
     if (!runtime_curve_valid_id($rid)) json_error('Bad id', 400);
-    if ($uid !== $actorId) {
-        $sa = $db->prepare('SELECT is_super_admin FROM users WHERE id = ?');
-        $sa->execute([$actorId]);
-        if ((int)$sa->fetchColumn() !== 1) json_error('Only a super admin can rename another user\'s runtime', 403);
-    }
+    runtime_require_owner_or_super($db, $uid, $actorId);
     $rb = body();
     $label = trim((string)($rb['label'] ?? ($_GET['label'] ?? '')));
     if ($label === '') json_error('Send the new name as {"label":"..."}', 400);
@@ -228,10 +246,10 @@ $have = (int)$count->fetchColumn();
 
 $exists = $db->prepare('SELECT 1 FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
 $ins = $db->prepare(
-    'INSERT INTO runtime_curves (user_id, curve_id, label, group_name, unit, interval_s, points, payload, meta, temps) VALUES (?,?,?,?,?,?,?,?,?,?)
+    'INSERT INTO runtime_curves (user_id, curve_id, label, group_name, unit, interval_s, points, payload, meta, temps, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE label = VALUES(label), group_name = VALUES(group_name), unit = VALUES(unit),
                              interval_s = VALUES(interval_s), points = VALUES(points), payload = VALUES(payload),
-                             meta = COALESCE(VALUES(meta), meta), temps = VALUES(temps)'
+                             meta = COALESCE(VALUES(meta), meta), temps = VALUES(temps), notes = COALESCE(VALUES(notes), notes)'
 );
 $setMeta = $db->prepare('UPDATE runtime_curves SET meta = ? WHERE user_id = ? AND curve_id = ?');
 
@@ -261,7 +279,7 @@ foreach ($items as $it) {
     if ((int)$tot->fetchColumn() + count($c['values']) > RUNTIME_MAX_TOTAL_POINTS) { $skipped[] = ['label' => $c['label'], 'reason' => 'account storage limit reached (' . number_format(RUNTIME_MAX_TOTAL_POINTS) . ' points in total); delete some curves first']; continue; }
     $json = json_encode($c['values']);
     if ($json === false) { $skipped[] = ['label' => $c['label'], 'reason' => 'values could not be stored']; continue; }
-    $ins->execute([$uid, $id, $c['label'], $c['group'], $c['unit'], $c['interval'], count($c['values']), $json, $c['meta'] ? json_encode($c['meta']) : null, $c['temps'] ? json_encode($c['temps']) : null]);
+    $ins->execute([$uid, $id, $c['label'], $c['group'], $c['unit'], $c['interval'], count($c['values']), $json, $c['meta'] ? json_encode($c['meta']) : null, $c['temps'] ? json_encode($c['temps']) : null, $c['notes'] ?? null]);
     $saved++;
     if ($isNew) $have++;
 }
