@@ -19,6 +19,7 @@ declare(strict_types=1);
 //   POST   /api/v1/runtime?share=<id>           -> {"shareToken":"..."}  (makes or reuses the curve's share link token)
 //   POST   /api/v1/runtime?unshare=<id>         -> {"shareToken":null}   (stops sharing; old links stop working)
 //   POST   /api/v1/runtime?trim=<id>            -> {"trimmed":N,"points":M}  (drops the near-dark readings before the light came on)
+//   POST   /api/v1/runtime?rename=<id>  {"label":"New name"}   -> {"id":"<new id>","label":...}   (rename a curve; its share link keeps working)
 //   DELETE /api/v1/runtime?id=<id>              -> {"deleted":1}   (or POST ?delete=<id>)
 //
 // The same endpoint is also served at /api/runtime for the website (session sign-in instead of an API token).
@@ -53,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['users'])) {
 }
 
 // Admins can work on another user's curves: add ?for_user=<user id> (or a "for_user" form field).
+$actorId = $uid;   // who is signed in (a rename of someone else's curve needs the super-admin role)
 $forUser = (int)($_GET['for_user'] ?? $_POST['for_user'] ?? 0);
 if ($forUser > 0 && $forUser !== $uid) {
     $a = $db->prepare('SELECT is_admin FROM users WHERE id = ?');
@@ -114,6 +116,33 @@ if (isset($_GET['delete'])) {   // same as DELETE ?id=, for clients and hosts th
     $d = $db->prepare('DELETE FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
     $d->execute([$uid, $did]);
     json_out(['deleted' => $d->rowCount()]);
+}
+
+if (isset($_GET['rename'])) {
+    // The owner can rename their own curves; renaming another user's takes the super-admin role.
+    $rid = $_GET['rename'];
+    if (!runtime_curve_valid_id($rid)) json_error('Bad id', 400);
+    if ($uid !== $actorId) {
+        $sa = $db->prepare('SELECT is_super_admin FROM users WHERE id = ?');
+        $sa->execute([$actorId]);
+        if ((int)$sa->fetchColumn() !== 1) json_error('Only a super admin can rename another user\'s runtime', 403);
+    }
+    $rb = body();
+    $label = trim((string)($rb['label'] ?? ($_GET['label'] ?? '')));
+    if ($label === '') json_error('Send the new name as {"label":"..."}', 400);
+    if (mb_strlen($label, 'UTF-8') > 160) $label = mb_substr($label, 0, 160, 'UTF-8');
+    $cur = $db->prepare('SELECT label FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
+    $cur->execute([$uid, $rid]);
+    if ($cur->fetchColumn() === false) json_error('Not found', 404);
+    // A curve's id comes from its name (re-sending a name replaces the curve), so the id changes with the name.
+    $newId = runtime_curve_id($label);
+    if ($newId !== $rid) {
+        $clash = $db->prepare('SELECT 1 FROM runtime_curves WHERE user_id = ? AND curve_id = ?');
+        $clash->execute([$uid, $newId]);
+        if ($clash->fetchColumn()) json_error('A curve with that name already exists', 409);
+    }
+    $db->prepare('UPDATE runtime_curves SET label = ?, curve_id = ? WHERE user_id = ? AND curve_id = ?')->execute([$label, $newId, $uid, $rid]);
+    json_out(['id' => $newId, 'label' => $label]);
 }
 
 if (isset($_GET['duration'])) {
