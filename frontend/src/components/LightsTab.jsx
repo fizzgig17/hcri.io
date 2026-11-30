@@ -171,17 +171,17 @@ function LightCard({ light, T, onOpen, checked, onCheck, compact }) {
 function RunPreview({ r, T, link }) {
   const v = (r.preview && r.preview.values) || [];
   if (v.length < 2) return null;
-  const W = 300, H = 56, peak = Math.max(...v, 1);
+  const W = 300, H = 72, peak = Math.max(...v, 1);
   const d = v.map((y, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * W).toFixed(1)},${(H - 3 - (y / peak) * (H - 6)).toFixed(1)}`).join(' ');
   const fmtLm = (x) => (x == null ? '–' : x < 10 && x > 0 ? x.toFixed(1) : Math.round(x));
   const left = r.startLm > 0 && r.endLm != null ? Math.round((r.endLm / r.startLm) * 100) : null;
   const mins = Number(r.minutes) || 0;
   const fmtMin = (x) => (x >= 100 ? Math.round(x) : Math.round(x * 10) / 10);
-  const yl = { fontSize: 11, fontFamily: 'monospace', lineHeight: 1, textAlign: 'right', color: T.dim };
+  const yl = { fontSize: 13, fontFamily: 'monospace', lineHeight: 1, textAlign: 'right', color: T.dim };
   return (
     <a href={link} style={{ flexBasis: '100%', display: 'block', textDecoration: 'none', color: T.dim }} title="Open this run">
       <div style={{ display: 'flex', gap: 4 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 34, height: H, padding: '1px 0' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 40, height: H, padding: '1px 0' }}>
           <span style={yl}>{fmtLm(peak)}</span><span style={yl}>{fmtLm(peak / 2)}</span><span style={yl}>0</span>
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${r.label} output over time`}
@@ -190,10 +190,10 @@ function RunPreview({ r, T, link }) {
           <path d={d} fill="none" stroke={T.accent} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
         </svg>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontFamily: 'monospace', marginTop: 2, paddingLeft: 38 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontFamily: 'monospace', marginTop: 3, paddingLeft: 44 }}>
         <span>0 min</span><span>{fmtMin(mins / 2)} min</span><span>{fmtMin(mins)} min</span>
       </div>
-      <div style={{ fontSize: 11, fontFamily: 'monospace', marginTop: 3, textAlign: 'center' }}>
+      <div style={{ fontSize: 13, fontFamily: 'monospace', marginTop: 4, textAlign: 'center' }}>
         Start {fmtLm(r.startLm)} lm → End {fmtLm(r.endLm)} lm{left != null ? ` (${left}% left)` : ''} · Peak {fmtLm(r.peakLm)} lm
       </div>
     </a>
