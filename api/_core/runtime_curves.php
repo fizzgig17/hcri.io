@@ -42,6 +42,10 @@ function runtime_curves_ensure(PDO $db): void {
             $db->exec('ALTER TABLE runtime_curves ADD UNIQUE KEY uq_rc_share (share_token)');
         }
     } catch (\Throwable $e) { /* run sql/runtime_curves.sql */ }
+    // A free-text note on a run (cell, driver mode, what was tested): set on upload, edited later by the owner or a super admin.
+    try {
+        if (!$db->query("SHOW COLUMNS FROM runtime_curves LIKE 'notes'")->fetch()) $db->exec('ALTER TABLE runtime_curves ADD COLUMN notes TEXT NULL');
+    } catch (\Throwable $e) { /* run sql/runtime_curves.sql */ }
     // Temperatures recorded beside the output (Temp Logger sensors): [{ch,name,values}], one value per sample of the curve, null where there is none.
     try {
         if (!$db->query("SHOW COLUMNS FROM runtime_curves LIKE 'temps'")->fetch()) $db->exec('ALTER TABLE runtime_curves ADD COLUMN temps MEDIUMTEXT NULL');
@@ -154,6 +158,7 @@ function runtime_curve_normalize(mixed $it): array|string {
         'values'   => $out,
         'meta'     => runtime_meta_clean($it['meta'] ?? null),
         'temps'    => runtime_temps_clean($it['temps'] ?? null, count($out)),
+        'notes'    => isset($it['notes']) && is_string($it['notes']) && trim($it['notes']) !== '' ? mb_substr(trim($it['notes']), 0, 2000, 'UTF-8') : null,
     ];
 }
 

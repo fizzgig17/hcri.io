@@ -307,6 +307,7 @@ export default function RuntimeTab({ T, isAdmin }) {
   const [view, setViewState] = useState(() => { try { return localStorage.getItem('runtime_view') === 'newest' ? 'newest' : 'group'; } catch (e) { return 'group'; } });
   const setView = (v) => { setViewState(v); try { localStorage.setItem('runtime_view', v); } catch (e) { /* private mode */ } };
   const [rt, setRt] = useState(rtFromUrl);
+  const [noteEdit, setNoteEdit] = useState(null); // null = not editing, else the note being typed
   const [comparing, setComparing] = useState(() => !rtFromUrl() && cmpFromUrl().length >= 2);
   const [shareUi, setShareUi] = useState(null); // {key, state: 'busy' | 'done' | 'manual'}: feedback on the copy-link buttons
   const shareTimer = useRef(null);
@@ -379,8 +380,8 @@ export default function RuntimeTab({ T, isAdmin }) {
     if (!sc) return;
     sc.scrollTop = rt || comparing ? 0 : savedTop.current;
   }, [rt, comparing]);
-  const open = (id) => { remember(); setRt(id); };
-  const back = () => { setRt(null); setComparing(false); };
+  const open = (id) => { remember(); setNoteEdit(null); setRt(id); };
+  const back = () => { setRt(null); setNoteEdit(null); setComparing(false); };
 
   const btn = (color = 'accent', off) => ({
     background: `${T[color] || T.accent}20`, border: `1.5px solid ${T[color] || T.accent}`, color: T[color] || T.accent,
@@ -480,6 +481,15 @@ export default function RuntimeTab({ T, isAdmin }) {
       setMsg(`Duration set to ${mins} min.`);
     } catch (e) { setErr(e.message); }
   };
+  const saveNote = async (c) => {
+    setErr(''); setMsg('');
+    try {
+      await api.post(fu('/runtime?note=' + encodeURIComponent(c.id)), { notes: noteEdit || '' });
+      setNoteEdit(null);
+      await load();
+      setMsg('Note saved.');
+    } catch (e) { setErr(e.message); }
+  };
   const rename = async (c) => {
     const a = window.prompt(forUser ? 'New name for this runtime (super admin: renaming another user\'s):' : 'New name for this runtime:', c.label);
     const label = (a || '').trim();
@@ -523,6 +533,24 @@ export default function RuntimeTab({ T, isAdmin }) {
       <div ref={rootRef} style={wrap}>
         <button style={{ ...btn('dim'), marginBottom: 14 }} onClick={back}>← Back to runtime</button>
         <RuntimeLight c={c} T={T} />
+        <div style={{ margin: '12px 0' }}>
+          <div style={{ color: T.dim, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>Note</div>
+          {noteEdit === null ? (
+            <>
+              <div style={{ color: c.notes ? T.text : T.dim, fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap', marginBottom: 6 }}>{c.notes || 'No note yet.'}</div>
+              <button style={btn('dim')} onClick={() => setNoteEdit(c.notes || '')}>{c.notes ? 'Edit note…' : 'Add note…'}</button>
+            </>
+          ) : (
+            <>
+              <textarea value={noteEdit} onChange={(e) => setNoteEdit(e.target.value)} maxLength={2000} rows={4} autoFocus placeholder="Cell, driver mode, what you tested…"
+                style={{ width: '100%', boxSizing: 'border-box', background: T.surface2, color: T.text, border: `1px solid ${T.border}`, borderRadius: 6, padding: 8, fontFamily: 'inherit', fontSize: 14 }} />
+              <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                <button style={btn('accent')} onClick={() => saveNote(c)}>Save note</button>
+                <button style={btn('dim')} onClick={() => setNoteEdit(null)}>Cancel</button>
+              </div>
+            </>
+          )}
+        </div>
         {err && <div style={{ color: T.bad, fontSize: 13, margin: '10px 0' }}>{err}</div>}
         {msg && <div style={{ color: T.good, fontSize: 13, margin: '10px 0' }}>{msg}</div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
