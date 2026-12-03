@@ -923,7 +923,7 @@ export default function Explore({ onBack, onSignIn, user: n, onHome: onHomeFn, o
     if (val === 'myinsights') return loggedIn ? 'myinsights' : 'browse';
     if (val === 'flicker') return loggedIn ? 'flicker' : 'browse';
     if (val === 'runtime') return loggedIn ? 'runtime' : 'browse';
-    if (val === 'lights') return loggedIn ? 'lights' : 'browse';
+    if (val === 'lights') return 'lights';   // signed-out visitors get the public lights
     return 'browse';
   };
 
@@ -2558,7 +2558,7 @@ export default function Explore({ onBack, onSignIn, user: n, onHome: onHomeFn, o
     ['insights', 'Insights'],
     ...(filtersTouched ? [['finsights', 'Filtered Insights']] : []),
     ...(n ? [['myinsights', 'My Insights']] : []),
-    ...(n ? [['lights', 'Lights']] : []),
+    ['lights', 'Lights'],
     ...(n ? [['flicker', 'Flicker']] : []),
     ...(n ? [['runtime', 'Runtime']] : []),
   ];
@@ -2574,6 +2574,8 @@ export default function Explore({ onBack, onSignIn, user: n, onHome: onHomeFn, o
             // Being inside a folder still counts as a real change even on
             // the same tab -- clicking "My Reports" while inside one
             // should back out of it, matching __hcriResetListView below.
+            // Lights: clicking the tab while inside a light (or a comparison) goes back to the list you were on (mine / public).
+            if (id === 'lights' && tab === 'lights') { window.dispatchEvent(new Event('hcri-lights-home')); return; }
             if (id === tab && folderSel == null) return;
             __hcriResetListView();
             setTab(id);
@@ -2716,7 +2718,7 @@ export default function Explore({ onBack, onSignIn, user: n, onHome: onHomeFn, o
     tab === 'insights' ? <ExploreStats theme={r} />
     : tab === 'finsights' ? <FilteredInsights q={window.__exploreQ || ''} T={r} heading="Filtered Insights" note="Statistics across every report matching your current Explore filters." />
     : tab === 'flicker' ? <FlickerTab T={r} isAdmin={!!(n && n.isAdmin)} onOpenReport={(rid) => { window.location.href = window.location.pathname + '?explore=mine&rid=' + rid; }} />
-    : tab === 'lights' ? <LightsTab T={r} />
+    : tab === 'lights' ? <LightsTab T={r} loggedIn={!!n} />
     : tab === 'runtime' ? <RuntimeTab T={r} isAdmin={!!(n && n.isAdmin)} />
     : tab === 'myinsights' ? <FilteredInsights q={`userId=${(n && n.id) || 0}`} T={r} heading="My Insights" note="Statistics across your own reports, including private ones." />
     : listingBody;
