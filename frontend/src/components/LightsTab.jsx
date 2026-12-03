@@ -257,7 +257,7 @@ function LightRuns({ light, T, reload }) {
 // ── Detail ───────────────────────────────────────────────────────────────────
 const urlTokens = () => { try { return new URLSearchParams(window.location.search).get('t') || ''; } catch { return ''; } };
 
-function LightDetail({ id, T, onBack, onChanged, pub }) {
+function LightDetail({ id, T, onBack, onChanged, pub, onNotFound }) {
   const tk = urlTokens();
   const base = pub ? `/lights/public/${id}${tk ? `?tokens=${encodeURIComponent(tk)}` : ''}` : `/lights/${id}`;
   const [light, setLight] = useState(null);
@@ -270,7 +270,7 @@ function LightDetail({ id, T, onBack, onChanged, pub }) {
     const [labelEdit, setLabelEdit] = useState({});
   const cardRefs = useRef({});
 
-  const load = useCallback(() => api.get(base).then(setLight).catch((e) => setErr(e.message)), [base]);
+  const load = useCallback(() => api.get(base).then(setLight).catch((e) => { if (onNotFound && /not found/i.test(e.message || '')) onNotFound(); else setErr(e.message); }), [base]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
   if (err) return <div style={{ color: T.bad, fontSize: 13 }}>{err}</div>;
   if (!light) return <div style={{ color: T.dim, fontSize: 13 }}>Loading…</div>;
@@ -579,20 +579,22 @@ export function SharedLights({ T, ids }) {
 
 // ── The tab ──────────────────────────────────────────────────────────────────
 const PAGE = 24;
-export default function LightsTab({ T }) {
+export default function LightsTab({ T, loggedIn = true }) {
   const [lights, setLights] = useState(null);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState(() => { try { const v = new URLSearchParams(window.location.search).get('light'); return v ? parseInt(v, 10) || null : null; } catch { return null; } });
   const [creating, setCreating] = useState(false);
   const [pick, setPick] = useState([]);       // light ids ticked for Compare
   const [comparing, setComparing] = useState(false);
-  const [pub, setPub] = useState(() => { try { return new URLSearchParams(window.location.search).get('scope') === 'public'; } catch { return false; } });
+  const [pub, setPub] = useState(() => { if (!loggedIn) return true; try { return new URLSearchParams(window.location.search).get('scope') === 'public'; } catch { return false; } });
   const blank = { name: '', notes: '' };
   const [draft, setDraft] = useState(blank);
 
   const load = useCallback(() => { setLights(null); return api.get(pub ? '/lights/public' : '/lights').then((d) => { setLights(d); setErr(''); }).catch((e) => setErr(e.message)); }, [pub]);
   useEffect(() => { load(); }, [load]);
   const setScope = (v) => { setPub(v); setFo(''); setFb(''); setFq(''); setPick([]); setOpen(null); setCreating(false); try { const u = new URL(window.location.href); u.searchParams.delete('light'); if (v) u.searchParams.set('scope', 'public'); else u.searchParams.delete('scope'); window.history.replaceState(window.history.state, '', u); } catch {} };
+  // The Lights tab in the bar was clicked while a light / comparison is open: back to the list, same scope.
+  useEffect(() => { const h = () => { setComparing(false); setCreating(false); setOpen(null); try { const u = new URL(window.location.href); u.searchParams.delete('light'); window.history.replaceState(window.history.state, '', u); } catch {} }; window.addEventListener('hcri-lights-home', h); return () => window.removeEventListener('hcri-lights-home', h); }, []);
   const go = (id) => { setOpen(id); try { const u = new URL(window.location.href); if (id) u.searchParams.set('light', id); else u.searchParams.delete('light'); window.history.replaceState(window.history.state, '', u); } catch {} };
 
   const create = async () => {
@@ -618,7 +620,7 @@ export default function LightsTab({ T }) {
   }).sort((a, b) => fs === 'name' ? a.name.localeCompare(b.name) : fs === 'count' ? b.count - a.count || a.name.localeCompare(b.name) : (epoch(b.latest?.createdAt || b.createdAt) - epoch(a.latest?.createdAt || a.createdAt)));
 
   if (comparing) return <div style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}><CompareLights ids={pick} pub={pub} T={T} onBack={() => setComparing(false)} /></div>;
-  if (open) return <div style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}><LightDetail id={open} pub={pub} T={T} onBack={() => go(null)} onChanged={load} /></div>;
+  if (open) return <div style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}><LightDetail id={open} pub={pub} T={T} onBack={() => go(null)} onChanged={load} onNotFound={loggedIn && !pub ? () => setPub(true) : null} /></div>;
   return (
     <div style={{ padding: 16, maxWidth: 1100, margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -626,13 +628,13 @@ export default function LightsTab({ T }) {
           <div style={{ fontSize: 16, fontWeight: 700, color: T.white || T.text }}>Lights</div>
           <div style={{ fontSize: 12, color: T.dim }}>Group several readings of the same light. Add reports from My Reports with “Add to light”.</div>
         </div>
-        {!pub && <button onClick={() => setCreating(true)} style={btnS(T, 'primary')}>+ New light</button>}
+        {!pub && loggedIn && <button onClick={() => setCreating(true)} style={btnS(T, 'primary')}>+ New light</button>}
       </div>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+      {loggedIn && <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
         {[[false, 'My lights'], [true, 'Public lights']].map(([v, lab]) => (
           <button key={lab} onClick={() => setScope(v)} style={{ ...btnS(T), borderColor: pub === v ? T.accent : T.border, fontWeight: pub === v ? 700 : 400 }}>{lab}</button>
         ))}
-      </div>
+      </div>}
       {creating && (
         <div style={{ ...box(T), marginBottom: 12, display: 'grid', gap: 8 }}>
           <LightFields v={draft} set={setDraft} T={T} autoFocus />
