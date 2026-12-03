@@ -1123,6 +1123,9 @@ if ($cmpRaw !== '' && $shareTok === '' && $reportId === 0) {
 
 // Shared lights (?lights=ID or ?lights=ID,ID,...): one light, or a comparison, previewed with the same card.
 $ltRaw = isset($_GET['lights']) ? (string)$_GET['lights'] : '';
+// A light opened from Explore (?explore=lights&light=ID[&t=..]) previews like the shared-lights address.
+$ltViaExplore = false;
+if ($ltRaw === '' && (string)($_GET['explore'] ?? '') === 'lights' && (int)($_GET['light'] ?? 0) > 0) { $ltRaw = (string)(int)$_GET['light']; $ltViaExplore = true; }
 if ($ltRaw !== '' && $shareTok === '' && $reportId === 0 && $cmpRaw === '') {
     $ltIds = array_slice(array_values(array_unique(array_filter(array_map('intval', explode(',', $ltRaw))))), 0, 8);
     if ($ltIds) {
@@ -1146,6 +1149,7 @@ if ($ltRaw !== '' && $shareTok === '' && $reportId === 0 && $cmpRaw === '') {
                 }
                 $ltT = isset($_GET['t']) ? '&t=' . rawurlencode((string)$_GET['t']) : '';
                 $ogUrl  = $ogBase . '?lights=' . rawurlencode(implode(',', $ltIds)) . $ltT;
+                if ($ltViaExplore) $ogUrl = $ogBase . '?explore=lights&light=' . (int)$ltIds[0] . (isset($_GET['scope']) && $_GET['scope'] === 'public' ? '&scope=public' : '') . $ltT;
                 $ogType = 'article';
                 if (extension_loaded('gd')) $ogImage = $ogBase . 'index.php/api/og/lights.png?l=' . rawurlencode(implode(',', $ltIds)) . $ltT;
             }
