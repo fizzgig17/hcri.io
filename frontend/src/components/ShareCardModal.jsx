@@ -318,7 +318,7 @@ export default function ShareCardModal({ report, onClose }) {
         const lb = Math.min(255, Math.round(160 + (hb - 160) * mix));
         ctx.beginPath();
         ctx.moveTo(270, cvgCy);
-        ctx.arc(270, cvgCy, cvgR + 220 * 0.36 * 0.3194, a2, a1);
+        ctx.arc(270, cvgCy, cvgR + 220 * 0.055, a2, a1);   // same ring width as the on-screen wheel (0.055 of size)
         ctx.closePath();
         ctx.fillStyle = `rgb(${lr},${lg},${lb})`;
         ctx.fill();
