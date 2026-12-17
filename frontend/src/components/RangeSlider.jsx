@@ -59,7 +59,7 @@ export default function RangeSlider({ label, min, max, value, onChange, step = 1
   const up = ev => {
     if (drag) {
       try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch (e) {}
-      if (live) onChange(live);
+      if (live && (live[0] !== value[0] || live[1] !== value[1])) onChange(live);
     }
     setLive(null);
     setDrag(null);
@@ -70,8 +70,9 @@ export default function RangeSlider({ label, min, max, value, onChange, step = 1
     setTxt(null);
     if (!Number.isFinite(n)) return;
     const c = Math.max(min, Math.min(max, n));
-    if (which === 'low') onChange([Math.min(c, high - step), high]);
-    else onChange([low, Math.max(c, low + step)]);
+    const next = which === 'low' ? [Math.min(c, high - step), high] : [low, Math.max(c, low + step)];
+    if (next[0] === low && next[1] === high) return;   // nothing changed (just clicked in and out of the box): don't refresh the results
+    onChange(next);
   };
   const box = which => (
     <input
