@@ -21,6 +21,7 @@ import { useTheme } from '../lib/ThemeContext.jsx';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { fmtTZ } from '../lib/tz';
 import { __refVal, __cvgPts } from '../lib/cvgWheel';
+import { vLambda } from './SPDChart';
 
 function hueToRGB(h) {
   return [
@@ -227,7 +228,17 @@ export default function ShareCardModal({ report, onClose }) {
       roundRect(ctx, 16, y, 508, 134, 6, 'fill');
       if (e.wls && e.vals) {
         const wls = e.wls, vals = e.vals;
-        const maxV = Math.max(...vals), minWl = Math.min(...wls), span = Math.max(1, Math.max(...wls) - minWl);
+        // Reference curve scaled to the test curve's visually weighted power (same as the on-screen SPD chart), and both curves
+        // drawn against one common maximum -- not each against its own peak.
+        let refScaled = null;
+        if (cct && cct > 0) {
+          const rawRef = wls.map((wl) => __refVal(wl, cct));
+          const powTest = wls.reduce((acc, wl, i) => acc + vals[i] * vLambda(wl), 0);
+          const powRef = wls.reduce((acc, wl, i) => acc + rawRef[i] * vLambda(wl), 0);
+          const sc = powRef > 0 ? powTest / powRef : 1;
+          refScaled = rawRef.map((q) => q * sc);
+        }
+        const maxV = Math.max(Math.max(...vals), refScaled ? Math.max(...refScaled) : 0), minWl = Math.min(...wls), span = Math.max(1, Math.max(...wls) - minWl);
         const cTop = y + 10, cBot = y + 134 - 12, cH = cBot - cTop;
         ctx.strokeStyle = gridLine;
         ctx.lineWidth = 0.5;
@@ -257,12 +268,11 @@ export default function ShareCardModal({ report, onClose }) {
         ctx.lineWidth = 1.8;
         ctx.stroke();
         if (cct && cct > 0) {
-          const refVals = wls.map((wl) => __refVal(wl, cct));
-          const refMax = Math.max(...refVals);
+          const refVals = refScaled;
           ctx.beginPath();
           wls.forEach((wl, i) => {
             const px = 24 + ((wl - minWl) / span) * 492;
-            const py = cBot - (refVals[i] / refMax) * cH * 0.92;
+            const py = cBot - (refVals[i] / maxV) * cH * 0.92;
             i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
           });
           ctx.strokeStyle = dark ? 'rgba(180,180,180,0.5)' : 'rgba(80,80,80,0.45)';
