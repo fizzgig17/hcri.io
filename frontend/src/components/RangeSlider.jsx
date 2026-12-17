@@ -7,23 +7,35 @@
 // independently and the filled track between them is drawn manually.
 //
 // value is [low, high]; onChange receives the next [low, high] pair.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-export default function RangeSlider({ label, min, max, value, onChange, step = 1, fmt = v => v, T: t }) {
-  const [low, high] = value;
+// Changes are only committed (onChange) when a drag is released or a typed number is confirmed, so the results do not refresh -- and
+// scroll the panel away from the pointer -- while a handle is still being moved. softMin / softMax (optional) give the track a
+// narrower, typical-values scale: dragging a handle to either end of the track means "no limit" (min / max), and an exact value
+// outside the track, even one far out in the data, can still be typed into the boxes.
+export default function RangeSlider({ label, min, max, value, onChange, step = 1, fmt = v => v, T: t, softMin, softMax, unit = '' }) {
+  const tMin = softMin != null ? Math.max(min, softMin) : min;   // track scale
+  const tMax = softMax != null ? Math.min(max, softMax) : max;
+  const [live, setLive] = useState(null);                       // [low, high] while dragging
+  const [low, high] = live || value;
+  const [txt, setTxt] = useState(null);                         // { which, v } while a box is being edited
+  const decimals = (String(step).split('.')[1] || '').length;
+  const roundStep = v => Number((Math.round(v / step) * step).toFixed(decimals));
   const dark = t.name === 'dark';
   const trackRef = useRef(null);
   const [drag, setDrag] = useState(null); // 'low' | 'high' | null
 
   // Convert a value in [min, max] to a left-offset percentage along the track.
-  const pct = v => (max === min ? 0 : Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100)));
+  const pct = v => (tMax === tMin ? 0 : Math.max(0, Math.min(100, ((v - tMin) / (tMax - tMin)) * 100)));
 
   // Convert a pointer event's clientX to a value on the track, snapped to `step`.
   const valFromClientX = cx => {
     const rc = trackRef.current.getBoundingClientRect();
     const p = Math.max(0, Math.min(1, (cx - rc.left) / (rc.width || 1))); // 0..1 across the track
-    const raw = min + p * (max - min);
-    const stepped = Math.round(raw / step) * step;
+    const raw = tMin + p * (tMax - tMin);
+    const stepped = roundStep(raw);
+    if (stepped <= tMin) return min;       // end of the track = no limit
+    if (stepped >= tMax) return max;
     return Math.max(min, Math.min(max, stepped));
   };
 
@@ -41,15 +53,38 @@ export default function RangeSlider({ label, min, max, value, onChange, step = 1
     if (!drag || !trackRef.current) return;
     ev.preventDefault();
     const v = valFromClientX(ev.clientX);
-    if (drag === 'low') onChange([Math.min(v, high - step), high]);
-    else onChange([low, Math.max(v, low + step)]);
+    if (drag === 'low') setLive([Math.min(v, high - step), high]);
+    else setLive([low, Math.max(v, low + step)]);
   };
   const up = ev => {
     if (drag) {
       try { ev.currentTarget.releasePointerCapture(ev.pointerId); } catch (e) {}
+      if (live) onChange(live);
     }
+    setLive(null);
     setDrag(null);
   };
+  const commitBox = which => {
+    if (!txt || txt.which !== which) return;
+    const n = parseFloat(txt.v);
+    setTxt(null);
+    if (!Number.isFinite(n)) return;
+    const c = Math.max(min, Math.min(max, n));
+    if (which === 'low') onChange([Math.min(c, high - step), high]);
+    else onChange([low, Math.max(c, low + step)]);
+  };
+  const box = which => (
+    <input
+      type="number" step={step} inputMode="decimal"
+      value={txt && txt.which === which ? txt.v : String(which === 'low' ? low : high)}
+      onFocus={e => { setTxt({ which, v: String(which === 'low' ? low : high) }); e.target.select(); }}
+      onChange={e => setTxt({ which, v: e.target.value })}
+      onBlur={() => commitBox(which)}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitBox(which); e.target.blur(); } else if (e.key === 'Escape') { setTxt(null); e.target.blur(); } }}
+      aria-label={`${label || 'Range'} ${which === 'low' ? 'minimum' : 'maximum'}`}
+      style={{ width: 66, boxSizing: 'border-box', fontFamily: 'monospace', fontSize: 11, fontWeight: 700, textAlign: 'right', padding: '2px 4px', color: t.accent, background: 'transparent', border: `1px solid ${dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.2)'}`, borderRadius: 4 }}
+    />
+  );
   // Clicking the bare track (not a handle) jumps whichever handle is closer
   // to the click, then starts dragging it from there.
   const onTrackDown = ev => {
@@ -63,7 +98,7 @@ export default function RangeSlider({ label, min, max, value, onChange, step = 1
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontFamily: 'monospace' }}>
         <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.8, color: t.text }}>{label}</span>
-        <span style={{ color: t.accent, fontWeight: 700 }}>{fmt(low)} – {fmt(high)}</span>
+        <span style={{ color: t.accent, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>{box('low')}<span>–</span>{box('high')}{unit && <span style={{ fontWeight: 400 }}>{unit}</span>}</span>
       </div>
       <div
         ref={trackRef}

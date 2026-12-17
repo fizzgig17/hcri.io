@@ -652,15 +652,15 @@ function FilterPanel({
 
       <div>
         <FilterLabel T={r}>CCT Range</FilterLabel>
-        <RangeSlider label="" min={rng ? rng.cct[0] : 1000} max={rng ? rng.cct[1] : 10000} step={100} value={cct} onChange={onCct} fmt={(e) => e + 'K'} T={r} />
+        <RangeSlider label="" min={rng ? rng.cct[0] : 1000} max={rng ? rng.cct[1] : 10000} step={100} value={cct} onChange={onCct} fmt={(e) => e + 'K'} unit="K" softMin={1800} softMax={7000} T={r} />
       </div>
       <div>
         <FilterLabel T={r}>Duv Range</FilterLabel>
-        <RangeSlider label="" min={rng ? rng.duv[0] : -0.05} max={rng ? rng.duv[1] : 0.05} step={0.0005} value={duv} onChange={onDuv} fmt={(e) => e.toFixed(4)} T={r} />
+        <RangeSlider label="" min={rng ? rng.duv[0] : -0.05} max={rng ? rng.duv[1] : 0.05} step={0.0005} value={duv} onChange={onDuv} fmt={(e) => e.toFixed(4)} softMin={-0.02} softMax={0.02} T={r} />
       </div>
       <div>
         <FilterLabel T={r}>CRI (Ra) Range</FilterLabel>
-        <RangeSlider label="" min={rng && rng.ra ? rng.ra[0] : 0} max={rng && rng.ra ? rng.ra[1] : 100} step={1} value={ra} onChange={onRa} T={r} />
+        <RangeSlider label="" min={rng && rng.ra ? rng.ra[0] : 0} max={rng && rng.ra ? rng.ra[1] : 100} step={1} value={ra} onChange={onRa} softMin={60} softMax={100} T={r} />
       </div>
 
       <div>
@@ -713,7 +713,7 @@ function FilterPanel({
       </div>
       <div>
         <FilterLabel T={r}>R9 Range</FilterLabel>
-        <RangeSlider label="" min={rng ? rng.r9[0] : -100} max={rng ? rng.r9[1] : 100} step={1} value={r9} onChange={onR9} T={r} />
+        <RangeSlider label="" min={rng ? rng.r9[0] : -100} max={rng ? rng.r9[1] : 100} step={1} value={r9} onChange={onR9} softMin={-100} softMax={100} T={r} />
       </div>
 
       <button onClick={onReset} style={{ ...btn(), width: '100%', textAlign: 'center', opacity: 0.8 }}>↺ Reset Filters</button>
@@ -2218,6 +2218,14 @@ export default function Explore({ onBack, onSignIn, user: n, onHome: onHomeFn, o
                 title="Choose up to 3 to display on the share card."
                 style={{ position: 'absolute', top: 10, right: 10, zIndex: 5, width: 18, height: 18, cursor: 'pointer', accentColor: r.accent }}
               />
+              {cmpData.length > 1 && (
+                <button
+                  type="button" draggable={false}
+                  onClick={(ev) => { ev.stopPropagation(); setCmpData((arr) => arr.filter((x) => x.id !== rep.id)); setCmpSel((p) => p.filter((x) => x.id !== rep.id)); setCmpPick((p) => p.filter((x) => x !== rep.id)); }}
+                  title="Remove this card from the comparison" aria-label={`Remove ${rep.label || 'this report'} from the comparison`}
+                  style={{ position: 'absolute', top: 8, left: 8, zIndex: 5, width: 24, height: 24, lineHeight: '20px', padding: 0, borderRadius: 12, border: `1px solid ${r.border}`, background: r.surface2 || r.surface, color: r.dim, fontSize: 14, cursor: 'pointer' }}
+                >×</button>
+              )}
               <CompareCard r={rep} T={r} color={SERIES_COLORS[idx % SERIES_COLORS.length]} onOpen={() => setCmpFull(rep)} />
             </div>
           ))}
