@@ -461,6 +461,9 @@ function CompareLights({ ids, T, onBack, pub }) {
   const [err, setErr] = useState('');
   const [metric, setMetric] = useState('cct');
   const [sharing, setSharing] = useState(false);
+  const [dragFrom, setDragFrom] = useState(-1);
+  // Reorder the compared lights (columns, colours, legend and the shared link all follow this order).
+  const move = (from, to) => setLights((arr) => { if (!arr || from === to || to < 0 || to >= arr.length) return arr; const a = arr.slice(); a.splice(to, 0, a.splice(from, 1)[0]); return a; });
   useEffect(() => { Promise.all(ids.map((i) => api.get(pub ? `/lights/public/${i}${urlTokens() ? `?tokens=${encodeURIComponent(urlTokens())}` : ''}` : `/lights/${i}`))).then(setLights).catch((e) => setErr(e.message)); }, [ids.join(',')]); // eslint-disable-line
   if (err) return <div style={{ color: T.bad, fontSize: 13 }}>{err}</div>;
   if (!lights) return <div style={{ color: T.dim, fontSize: 13 }}>Loading…</div>;
@@ -487,7 +490,19 @@ function CompareLights({ ids, T, onBack, pub }) {
         <table style={{ borderCollapse: 'collapse', fontSize: 12, width: '100%' }}>
           <thead><tr>
             <th style={{ textAlign: 'left', padding: '6px 8px', color: T.dim }}></th>
-            {lights.map((l, i) => (<th key={l.id} style={{ textAlign: 'right', padding: '6px 6px', color: T.text, borderBottom: `2px solid ${PALETTE[i % PALETTE.length]}`, verticalAlign: 'bottom', wordBreak: 'break-word', minWidth: 70 }}>{l.name}<div style={{ fontWeight: 400, color: T.dim, fontSize: 10 }}>{l.count} reading{l.count === 1 ? '' : 's'}</div></th>))}
+            {lights.map((l, i) => (<th key={l.id}
+              draggable onDragStart={(ev) => { setDragFrom(i); ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', String(i)); } catch {} }}
+              onDragOver={(ev) => { ev.preventDefault(); if (dragFrom >= 0 && dragFrom !== i) { move(dragFrom, i); setDragFrom(i); } }}
+              onDrop={(ev) => ev.preventDefault()} onDragEnd={() => setDragFrom(-1)}
+              title="Drag to reorder, or use the arrows"
+              style={{ textAlign: 'right', padding: '6px 6px', color: T.text, borderBottom: `2px solid ${PALETTE[i % PALETTE.length]}`, verticalAlign: 'bottom', wordBreak: 'break-word', minWidth: 70, cursor: 'grab', opacity: dragFrom === i ? 0.5 : 1 }}>
+              {lights.length > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 2, marginBottom: 2 }}>
+                  <button type="button" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Move ${l.name} left`} title="Move left" style={{ ...btnS(T), padding: '0 6px', fontSize: 11, lineHeight: '16px', opacity: i === 0 ? 0.3 : 1 }}>◀</button>
+                  <button type="button" disabled={i === lights.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move ${l.name} right`} title="Move right" style={{ ...btnS(T), padding: '0 6px', fontSize: 11, lineHeight: '16px', opacity: i === lights.length - 1 ? 0.3 : 1 }}>▶</button>
+                </div>
+              )}
+              {l.name}<div style={{ fontWeight: 400, color: T.dim, fontSize: 10 }}>{l.count} reading{l.count === 1 ? '' : 's'}</div></th>))}
           </tr></thead>
           <tbody>
             {metrics.map(([k, lab, d, unit]) => (
