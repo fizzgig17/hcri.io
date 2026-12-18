@@ -3,7 +3,8 @@
 // The page for one flicker reading on its own: title + notes (click to edit), the numbers, the waveform
 // (stock-app scale), where it sits on the risk chart, and which report it belongs to (attach / detach / delete).
 
-import { useEffect, useState, useCallback } from 'react';
+import { Fragment, useEffect, useState, useCallback } from 'react';
+import { flickerCaptureInfo, downloadFlickerCsv } from '../lib/flickerExport';
 import { api } from '../lib/api';
 import {
   fmtHz, fmtPct, fmtMs, fmtNum, fmtWhen, readingTitle, flickerRisk, riskColor, RISK_LABEL, dutyEstimate, flickerColor, spanUsable,
@@ -51,6 +52,29 @@ function AttachPicker({ T, btn, reading, onDone, onCancel }) {
         ))}
         {reports && !shown.length && <div style={{ color: T.dim, fontSize: 13, padding: 6 }}>No matching reports.</div>}
       </div>
+    </div>
+  );
+}
+
+function CaptureDetails({ r, T, btn }) {
+  const c = flickerCaptureInfo(r);
+  const rows = [
+    ['Range (gear)', c.gearLabel ? `${c.gearLabel} · ${c.gearMode}` : '—'],
+    ['Sample rate', c.rateLabel ? `${c.rateLabel} nominal · ${c.rateMode}` : '—'],
+    ['Record span', c.spanMs ? fmtMs(c.spanMs) : '—'],
+    ['Points / interval', c.points ? `${c.points} points${c.dtMs ? ` · ${c.dtMs < 1 ? (c.dtMs * 1000).toFixed(1) + ' µs' : fmtMs(c.dtMs)} apart (${Math.round(c.pointRateHz)} Hz)` : ''}` : '—'],
+  ];
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div style={{ fontSize: 12, color: T.dim, fontWeight: 700, margin: '0 0 8px' }}>CAPTURE DETAILS</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 14px', fontSize: 13 }}>
+        {rows.map(([k, v]) => (<Fragment key={k}><span style={{ color: T.dim }}>{k}</span><span>{v}</span></Fragment>))}
+      </div>
+      {c.rateMode === 'auto' && <div style={{ fontSize: 12, color: T.warn, marginTop: 6 }}>Sample rate was on Auto: the meter picked its own rate and doesn't report it, so the time axis is only nominal. Use a fixed rate for analysis.</div>}
+      <div style={{ fontSize: 11.5, color: T.dim, marginTop: 6, lineHeight: 1.5 }}>
+        Frequency, flicker %, index and cycle are calculated by the meter itself. The waveform is the meter's 400-point reduced view of a {c.recordSamples ? c.recordSamples.toLocaleString() : '10,000'}-sample record (raw 16-bit counts, uncalibrated, no dark offset reported), so fast pulse trains can be under-represented in the plot.
+      </div>
+      <button onClick={() => downloadFlickerCsv(r)} style={{ ...btn(), marginTop: 8 }}>↓ Download CSV (all points + settings)</button>
     </div>
   );
 }
@@ -130,6 +154,8 @@ export default function FlickerDetail({ id, T, onBack, onChanged, onDeleted, onO
 
       <div style={{ fontSize: 12, color: T.dim, fontWeight: 700, margin: '4px 0 8px' }}>WAVEFORM</div>
       <FlickerWaveChart r={r} T={T} />
+
+      <CaptureDetails r={r} T={T} btn={btn} />
 
       <div style={{ fontSize: 12, color: T.dim, fontWeight: 700, margin: '20px 0 8px' }}>RISK</div>
       <FlickerRiskChart points={pts} T={T} />
