@@ -536,7 +536,7 @@ export default function RuntimeTab({ T, isAdmin }) {
   // ── One light ────────────────────────────────────────────────────────────
   if (rt && list) {
     const c0 = byId[rt];
-    const c = c0 && fullById[rt] ? { ...c0, values: fullById[rt].values, intervalSeconds: fullById[rt].intervalSeconds, downsampled: false } : c0;
+    const c = c0 && fullById[rt] ? { ...c0, values: fullById[rt].values, intervalSeconds: fullById[rt].intervalSeconds, temps: fullById[rt].temps || c0.temps, downsampled: false } : c0;
     if (!c) return <div ref={rootRef} style={wrap}><button style={btn('dim')} onClick={back}>← Back to runtime</button><p style={{ color: T.dim }}>That curve no longer exists.</p></div>;
     return (
       <div ref={rootRef} style={wrap}>
