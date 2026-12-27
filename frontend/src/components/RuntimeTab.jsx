@@ -190,15 +190,31 @@ const pillFor = (T, mode, setMode) => (id, label) => (
 /** One light's page: title, chart, numbers and meter readings. Used by the owner's page and by shared links. */
 export function RuntimeLight({ c, T }) {
   const [mode, setMode] = useState('pct');
+  const [win, setWin] = useState(0); // 0 = the full run, otherwise the first N minutes
   const pill = pillFor(T, mode, setMode);
   const st = stats(c);
+  const runMin = ((c.values || []).length - 1) * c.intervalSeconds / 60;
+  const wins = [1, 5, 60].filter((m) => m < runMin - 1e-9);   // only windows shorter than the run
+  const w = wins.includes(win) ? win : 0;
+  const cw = useMemo(() => {
+    if (!w) return c;
+    const n = Math.floor((w * 60) / c.intervalSeconds) + 1;
+    return { ...c, values: (c.values || []).slice(0, n), temps: (c.temps || []).map((t) => ({ ...t, values: (t.values || []).slice(0, n) })) };
+  }, [c, w]);
   const t90 = timeToFraction(c, 0.9), t50 = timeToFraction(c, 0.5);
   return (
     <>
     <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>{c.label}</h2>
     <div style={{ color: T.dim, fontSize: 12, marginBottom: 12 }}>{c.group || 'Ungrouped'} · {c.points} samples every {+c.intervalSeconds.toFixed(2)} s · {fmtMin(st && st.durationMin)}</div>
     <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>{pill('pct', '% of start')}{pill('abs', c.unit ? `Absolute (${c.unit})` : 'Absolute')}</div>
-    <RuntimeChart curves={[c]} T={T} mode={mode} temps={c.temps && c.temps.length ? c.temps : null} />
+    {wins.length > 0 && <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+      {[[0, 'Full run'], ...wins.map((m) => [m, m + ' min'])].map(([m, l]) => (
+        <button key={m} onClick={() => setWin(m)} style={{ background: w === m ? `${T.accent}30` : 'none', border: `1px solid ${w === m ? T.accent : T.border}`,
+          color: w === m ? T.accent : T.dim, borderRadius: 6, padding: '3px 12px', fontSize: 12, fontFamily: 'monospace', fontWeight: 700, cursor: 'pointer' }}>{l}</button>
+      ))}
+      <span style={{ color: T.dim, fontSize: 11, alignSelf: 'center' }}>{w ? `first ${w} min of the run` : ''}</span>
+    </div>}
+    <RuntimeChart curves={[cw]} T={T} mode={mode} temps={cw.temps && cw.temps.length ? cw.temps : null} />
     {c.temps && c.temps.length > 0 && (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', margin: '8px 0 0', fontSize: 12 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: T.dim }}>Temperature (°C, right scale):</span>
