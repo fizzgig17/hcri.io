@@ -195,7 +195,10 @@ export function RuntimeLight({ c, T }) {
   const st = stats(c);
   const runMin = ((c.values || []).length - 1) * c.intervalSeconds / 60;
   const wins = [1, 5, 60].filter((m) => m < runMin - 1e-9);   // only windows shorter than the run
-  const w = wins.includes(win) ? win : 0;
+  const [cust, setCust] = useState('');
+  const w = win > 0 && win < runMin - 1e-9 ? win : 0;   // any window shorter than the run; otherwise the full run
+  const isCustom = w > 0 && !wins.includes(w);
+  const applyCust = () => { const m = parseFloat(cust); if (m > 0) setWin(m); else { setCust(''); if (isCustom) setWin(0); } };
   const cw = useMemo(() => {
     if (!w) return c;
     const n = Math.floor((w * 60) / c.intervalSeconds) + 1;
@@ -207,12 +210,18 @@ export function RuntimeLight({ c, T }) {
     <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>{c.label}</h2>
     <div style={{ color: T.dim, fontSize: 12, marginBottom: 12 }}>{c.group || 'Ungrouped'} · {c.points} samples every {+c.intervalSeconds.toFixed(2)} s · {fmtMin(st && st.durationMin)}</div>
     <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>{pill('pct', '% of start')}{pill('abs', c.unit ? `Absolute (${c.unit})` : 'Absolute')}</div>
-    {wins.length > 0 && <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+    {runMin > 0.05 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10, alignItems: 'center' }}>
       {[[0, 'Full run'], ...wins.map((m) => [m, m + ' min'])].map(([m, l]) => (
-        <button key={m} onClick={() => setWin(m)} style={{ background: w === m ? `${T.accent}30` : 'none', border: `1px solid ${w === m ? T.accent : T.border}`,
+        <button key={m} onClick={() => { setWin(m); setCust(''); }} style={{ background: w === m ? `${T.accent}30` : 'none', border: `1px solid ${w === m ? T.accent : T.border}`,
           color: w === m ? T.accent : T.dim, borderRadius: 6, padding: '3px 12px', fontSize: 12, fontFamily: 'monospace', fontWeight: 700, cursor: 'pointer' }}>{l}</button>
       ))}
-      <span style={{ color: T.dim, fontSize: 11, alignSelf: 'center' }}>{w ? `first ${w} min of the run` : ''}</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${isCustom ? T.accent : T.border}`, background: isCustom ? `${T.accent}30` : 'none', borderRadius: 6, padding: '1px 6px', fontSize: 12, fontFamily: 'monospace', color: isCustom ? T.accent : T.dim }}>
+        Custom
+        <input value={cust} inputMode="decimal" placeholder="min" aria-label="Custom window in minutes"
+          onChange={(e) => setCust(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyCust(); }} onBlur={() => { if (cust !== '') applyCust(); }}
+          style={{ width: 48, background: T.surface2, color: T.text, border: `1px solid ${T.border}`, borderRadius: 4, padding: '2px 4px', fontFamily: 'monospace', fontSize: 12 }} />
+      </span>
+      <span style={{ color: T.dim, fontSize: 11 }}>{w ? `first ${+w.toFixed(2)} min of the run` : ''}</span>
     </div>}
     <RuntimeChart curves={[cw]} T={T} mode={mode} temps={cw.temps && cw.temps.length ? cw.temps : null} />
     {c.temps && c.temps.length > 0 && (
