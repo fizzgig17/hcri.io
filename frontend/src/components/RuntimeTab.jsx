@@ -18,6 +18,7 @@ const META = [['cct', 'CCT', (v) => `${Math.round(v)} K`], ['duv', 'Duv', (v) =>
   ['tempF', 'Temp', (v) => `${Math.round(v)} °F`]];
 const JSON_HINT = 'A .json file like {"items":[{"label":"My light","meta":{"cct":5000,"duv":0.001,"cri":95,"r9":90,"rf":93,"rg":101}}]} adds meter readings to lights you already have.';
 const hasMeta = (c) => !!(c.meta && Object.keys(c.meta).length);
+const winFromUrl = () => { try { const m = parseFloat(new URLSearchParams(window.location.search).get('w')); return m > 0 && m < 100000 ? m : 0; } catch { return 0; } };
 const rtFromUrl = () => { try { return new URLSearchParams(window.location.search).get('rt') || null; } catch { return null; } };
 // An admin working on another user's runtime: `&for=<user id>`, so a refresh keeps that user.
 const forFromUrl = () => { try { return (new URLSearchParams(window.location.search).get('for') || '').replace(/\D/g, ''); } catch { return ''; } };
@@ -188,14 +189,16 @@ const pillFor = (T, mode, setMode) => (id, label) => (
 );
 
 /** One light's page: title, chart, numbers and meter readings. Used by the owner's page and by shared links. */
-export function RuntimeLight({ c, T }) {
+export function RuntimeLight({ c, T, win: winProp, onWin, initialWin = 0 }) {
   const [mode, setMode] = useState('pct');
-  const [win, setWin] = useState(0); // 0 = the full run, otherwise the first N minutes
+  const [winOwn, setWinOwn] = useState(initialWin > 0 ? initialWin : 0); // 0 = the full run, otherwise the first N minutes
+  const win = onWin ? winProp : winOwn;   // the owner's page controls it (so its share link can carry it); shared links keep their own
+  const setWin = onWin || setWinOwn;
   const pill = pillFor(T, mode, setMode);
   const st = stats(c);
   const runMin = ((c.values || []).length - 1) * c.intervalSeconds / 60;
   const wins = [1, 5, 60].filter((m) => m < runMin - 1e-9);   // only windows shorter than the run
-  const [cust, setCust] = useState('');
+  const [cust, setCust] = useState(() => (initialWin > 0 && ![1, 5, 60].includes(initialWin) ? String(+initialWin.toFixed(2)) : ''));
   const w = win > 0 && win < runMin - 1e-9 ? win : 0;   // any window shorter than the run; otherwise the full run
   const isCustom = w > 0 && !wins.includes(w);
   const applyCust = () => { const m = parseFloat(cust); if (m > 0) setWin(m); else { setCust(''); if (isCustom) setWin(0); } };
@@ -313,7 +316,7 @@ export function SharedRuntime({ T, tokens }) {
   const cs = items.map((c) => ({ ...c, meta: c.meta || {} }));
   return (
     <div style={wrap}>
-      {cs.length === 1 ? <RuntimeLight c={cs[0]} T={T} /> : <RuntimeCompare cs={cs} T={T} />}
+      {cs.length === 1 ? <RuntimeLight c={cs[0]} T={T} initialWin={winFromUrl()} /> : <RuntimeCompare cs={cs} T={T} />}
       <p style={{ color: T.dim, fontSize: 12, marginTop: 18 }}>Shared from hCRI.io by its owner. Output over time, measured with an integrating sphere.</p>
     </div>
   );
@@ -325,6 +328,7 @@ export default function RuntimeTab({ T, isAdmin }) {
   const fuId = (url, id) => (id ? url + (url.includes('?') ? '&' : '?') + 'for_user=' + id : url);
   const fu = (url) => fuId(url, forUser);
   const [list, setList] = useState(null);
+  const [rtWin, setRtWin] = useState(0);   // the chart window (minutes, 0 = full run) of the light being viewed
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [sel, setSel] = useState(() => (rtFromUrl() ? [] : cmpFromUrl()));
@@ -332,6 +336,7 @@ export default function RuntimeTab({ T, isAdmin }) {
   const [view, setViewState] = useState(() => { try { return localStorage.getItem('runtime_view') === 'newest' ? 'newest' : 'group'; } catch (e) { return 'group'; } });
   const setView = (v) => { setViewState(v); try { localStorage.setItem('runtime_view', v); } catch (e) { /* private mode */ } };
   const [rt, setRt] = useState(rtFromUrl);
+  useEffect(() => { setRtWin(0); }, [rt]);   // each light opens on its full run
   const [noteEdit, setNoteEdit] = useState(null);
   const [lightPick, setLightPick] = useState(null); // null = closed, else { lights: [...], sel: '' } // null = not editing, else the note being typed
   const [comparing, setComparing] = useState(() => !rtFromUrl() && cmpFromUrl().length >= 2);
@@ -454,7 +459,7 @@ export default function RuntimeTab({ T, isAdmin }) {
     } catch (e) { setErr(e.message); }
   };
 
-  const linkFor = (tokens) => `${window.location.origin}${window.location.pathname}?runtime=${tokens.join(',')}`;
+  const linkFor = (tokens) => `${window.location.origin}${window.location.pathname}?runtime=${tokens.join(',')}${tokens.length === 1 && rt && rtWin > 0 ? '&w=' + +rtWin.toFixed(3) : ''}`;   // a single light's link keeps the chart window being viewed
   const copy = async (text) => {
     try { await navigator.clipboard.writeText(text); return true; } catch { window.prompt('Copy this link:', text); return false; }
   };
@@ -566,7 +571,7 @@ export default function RuntimeTab({ T, isAdmin }) {
     return (
       <div ref={rootRef} style={wrap}>
         <button style={{ ...btn('dim'), marginBottom: 14 }} onClick={back}>← Back to runtime</button>
-        <RuntimeLight c={c} T={T} />
+        <RuntimeLight c={c} T={T} win={rtWin} onWin={setRtWin} />
         <div style={{ margin: '12px 0' }}>
           <div style={{ color: T.dim, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>Light</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
