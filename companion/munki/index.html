@@ -1,0 +1,364 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ColorMunki Logger (browser) — hCRI Companion</title>
+<meta name="description" content="Use an X-Rite ColorMunki Photo or Design directly from Chrome or Edge over USB: calibrates, senses the dial, measures ambient light spectra, keeps a history, and uploads to hCRI.io.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://www.hcri.io/companion/munki/">
+<script>
+  (function(){
+    try {
+      var t = localStorage.getItem('hcri_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root{
+    --bg:#060a0f; --surface:#0a1628; --surface2:#0b1929; --border:#2d3645;
+    --text:#e8f4ff; --dim:#7aaccc; --accent:#00d4ff; --accent-dim:rgba(0,212,255,.14);
+    --good:#3dff9a; --warn:#ffcc33; --bad:#ff4466;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"]{
+    --bg:#eef2f7; --surface:#ffffff; --surface2:#dce6f0; --border:rgba(40,90,160,0.25);
+    --text:#0d1f30; --dim:#2a5070; --accent:#005baa; --accent-dim:rgba(0,91,170,.14);
+    --good:#0a6e2e; --warn:#8a5a00; --bad:#aa1133;
+    color-scheme: light;
+  }
+  *{box-sizing:border-box}
+  html,body{background:var(--bg);transition:background-color .15s,color .15s}
+  body{
+    margin:0; color:var(--text); line-height:1.6;
+    font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    padding-inline:16px;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  img,svg{max-width:100%}
+  code{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:1px 6px;font-size:.92em;color:var(--text)}
+
+  header.top{
+    display:flex;flex-wrap:wrap;align-items:center;gap:16px;justify-content:space-between;
+    padding-block:18px; border-bottom:1px solid var(--border); max-width:1080px;margin:0 auto;
+  }
+  .brand{font-size:19px;font-weight:900;letter-spacing:.2px;display:flex;align-items:baseline;gap:8px}
+  .brand .dot{color:var(--accent)}
+  .brand .tag{
+    font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.4px;
+    border:1px solid var(--border);border-radius:999px;padding:2px 8px;
+  }
+  nav.links{display:flex;gap:18px;font-size:13px;flex-wrap:wrap;align-items:center}
+  nav.links a{color:var(--dim)}
+  nav.links a:hover{color:var(--text)}
+  .btn-sm{
+    display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;
+    border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-dim);color:var(--accent);
+    border-radius:7px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;
+  }
+  .btn-sm:hover{background:color-mix(in srgb,var(--accent) 22%,transparent);text-decoration:none}
+  .btn-sm svg{width:14px;height:14px}
+
+  .page{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:230px 1fr;gap:48px;padding-block:36px 72px}
+  @media (max-width:860px){ .page{grid-template-columns:1fr} }
+
+  nav.toc{position:sticky;top:20px;align-self:start;font-size:12.5px;max-height:calc(100vh - 40px);overflow:auto}
+  @media (max-width:860px){ nav.toc{position:static;max-height:none;border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--surface)} }
+  nav.toc .toc-title{color:var(--dim);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:10px}
+  nav.toc ol{list-style:none;margin:0;padding:0;counter-reset:sec}
+  nav.toc li{counter-increment:sec;margin-bottom:7px}
+  nav.toc li a{color:var(--dim);display:block}
+  nav.toc li a:hover{color:var(--text)}
+  nav.toc li a::before{content:counter(sec) '. ';color:var(--accent);font-weight:700}
+
+  main{min-width:0}
+  .doc-title{font-size:clamp(26px,4vw,36px);margin:0 0 6px;letter-spacing:-.01em}
+  .doc-meta{color:var(--dim);font-size:12.5px;margin-bottom:38px}
+  .doc-meta a{color:var(--dim)}
+
+  section{padding-block:30px;border-top:1px solid var(--border)}
+  section:first-of-type{border-top:none;padding-top:0}
+  h2{font-size:21px;margin:0 0 14px;letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px}
+  h2 .num{color:var(--accent);font-size:15px;font-weight:700}
+  h3{font-size:15px;margin:22px 0 8px}
+  p{margin:0 0 12px;font-size:13.5px}
+  p.dim{color:var(--dim)}
+  ul,ol{margin:0 0 12px;padding-left:22px;font-size:13.5px}
+  li{margin-bottom:6px}
+  .lede{color:var(--dim);font-size:14.5px;max-width:68ch}
+
+  .card{
+    background:var(--surface);border:1px solid var(--border);border-radius:10px;
+    padding:16px 18px;margin:14px 0;
+  }
+  .card h4{margin:0 0 6px;font-size:13.5px;display:flex;align-items:center;gap:8px}
+  .card p{margin:0;font-size:13px;color:var(--dim)}
+  .card.tip h4{color:var(--good)}
+  .card.warn h4{color:var(--warn)}
+
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border)}
+  th{color:var(--dim);font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px}
+  td code{font-size:12px}
+
+  .steps{list-style:none;margin:0;padding:0;counter-reset:step}
+  .steps li{
+    counter-increment:step;position:relative;padding-left:40px;margin-bottom:16px;font-size:13.5px;
+  }
+  .steps li::before{
+    content:counter(step);position:absolute;left:0;top:-1px;
+    width:26px;height:26px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--accent) 40%,transparent);
+    color:var(--accent);font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;
+  }
+  .steps li strong{display:block;margin-bottom:2px}
+  .steps li span{color:var(--dim)}
+
+  .chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .chip{background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600}
+
+  footer{border-top:1px solid var(--border);padding-block:24px;max-width:1080px;margin:0 auto;font-size:12.5px;color:var(--dim)}
+  footer a{color:var(--dim)}
+  footer a:hover{color:var(--accent)}
+
+  @media print{
+    nav.toc, header .links, .btn-sm, .no-print{display:none!important}
+    :root{ --bg:#fff; --surface:#fff; --surface2:#f3f3f3; --border:#ccc; --text:#111; --dim:#555; --accent:#1a4fb4; color-scheme: light; }
+    body{padding:0}
+    .page{display:block;max-width:none;padding:0}
+    header.top{max-width:none}
+    section{break-inside:avoid-page;border-top:1px solid #ccc}
+    h2{break-after:avoid}
+    a{color:#1a4fb4;text-decoration:underline}
+    .card{break-inside:avoid-page}
+  }
+
+  /* Floating back-to-top arrow -- same treatment as the main Companion
+     page (see companion/index.html), hidden on print via .no-print above. */
+  #back-to-top{
+    position:fixed; right:18px; bottom:calc(18px + env(safe-area-inset-bottom,0px));
+    width:40px; height:40px; border-radius:50%;
+    background:var(--surface); border:1px solid var(--border); color:var(--text);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer; opacity:0; visibility:hidden; transform:translateY(8px);
+    transition:opacity .2s,transform .2s,visibility .2s,background-color .15s,border-color .15s;
+    box-shadow:0 2px 10px rgba(0,0,0,.25); z-index:50;
+  }
+  #back-to-top.visible{opacity:1; visibility:visible; transform:translateY(0)}
+  #back-to-top:hover{background:var(--accent-dim); border-color:var(--accent); color:var(--accent)}
+  #back-to-top svg{width:18px;height:18px}
+</style>
+<link rel="stylesheet" href="/assets/site-pages.css">
+<script defer src="/assets/site-pages.js"></script>
+</head><body>
+
+<header class="top">
+  <div class="brand"><span>hCRI<span class="dot">.io</span></span> <span style="font-weight:600;color:var(--dim)">Companion</span>
+    <span class="tag">ColorMunki · browser</span>
+  </div>
+  <nav class="links">
+    <a href="../">← Companion home</a>
+    <a href="https://hcri.io" target="_blank" rel="noopener">hCRI.io ↗</a>
+    <a href="../manual/">Manual</a>
+    <button id="theme-toggle" type="button" title="Toggle light/dark" aria-label="Toggle light/dark theme" style="background:none;border:1px solid var(--border);border-radius:6px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer;color:var(--text);padding:0">🌙</button>
+  </nav>
+</header>
+<div class="bar"></div>
+
+
+<style>
+  .app{max-width:1080px;margin:0 auto;padding-block:26px 64px}
+  .app h1{font-size:clamp(24px,3.6vw,32px);margin:0 0 4px;letter-spacing:-.01em}
+  .app .sub{color:var(--dim);font-size:12.5px;margin-bottom:18px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .toolbar .grow{flex:1 1 auto}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-dim);color:var(--accent);border-radius:7px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 22%,transparent)}
+  .btn:active:not(:disabled){transform:translateY(1px);background:color-mix(in srgb,var(--accent) 34%,transparent)}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn.plain{background:transparent;border-color:var(--border);color:var(--text)}
+  .btn.rec{background:color-mix(in srgb,var(--bad) 18%,transparent);border-color:var(--bad);color:var(--bad)}
+  .btn.big{min-height:40px;padding:0 22px;font-size:14px}
+  .link{background:none;border:0;color:var(--dim);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:0}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:14px}
+  .tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);font:inherit;font-size:13px;font-weight:700;padding:8px 14px;cursor:pointer}
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+  .pane[hidden]{display:none}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .big-num{font-size:clamp(44px,9vw,76px);font-weight:900;letter-spacing:-.02em;line-height:1.1}
+  .big-num small{font-size:.32em;font-weight:600;color:var(--dim);margin-left:6px}
+  .recstat{color:var(--bad);font-weight:800;font-size:16px}
+  canvas.chart{width:100%;height:280px;display:block;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+  .row label{font-size:12.5px;color:var(--dim);display:inline-flex;align-items:center;gap:6px}
+  input[type=text],input[type=password],input[type=number],select,textarea{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
+  input[type=number]{width:84px}
+  .log{font-size:12px;height:150px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;white-space:pre;margin-top:6px}
+  .log b{color:var(--dim)}
+  .status{font-size:12.5px;color:var(--dim);min-height:20px;margin-top:8px}
+  table.runs{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+  table.runs th,table.runs td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left}
+  table.runs tbody tr{cursor:pointer}
+  table.runs tbody tr.sel{background:var(--accent-dim)}
+  .detail{white-space:pre-line;font-size:12.5px;color:var(--dim);margin:10px 0}
+  dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:20px;max-width:min(520px,92vw);font:inherit}
+  dialog::backdrop{background:rgba(0,0,0,.55)}
+  dialog h3{margin:0 0 10px}
+  dialog .f{display:grid;grid-template-columns:130px 1fr;gap:8px 10px;align-items:center;margin:10px 0}
+  dialog .f input{width:100%}
+  dialog .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+  .err{color:var(--bad);font-size:12.5px;min-height:18px}
+  .chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+  #viewDlg{max-width:min(980px,96vw);width:96vw}
+  #viewDlg canvas{height:380px}
+  .note{font-size:12px;color:var(--dim)}
+  .camp{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:2px 0 12px;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;border-top:3px solid var(--accent)}
+  .camp canvas{width:640px;max-width:100%;height:auto;border-radius:6px;background:#000;display:block;cursor:crosshair;border:1px solid var(--border)}
+  .camimgw{flex:0 1 640px;max-width:100%}.caminfo{flex:1;min-width:230px;font-size:13px}
+  .camscale{height:12px;border-radius:5px;border:1px solid var(--border);margin-top:6px}.camscalel{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+  .camstats{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:6px 0}.camstats span,.camnote,.camrow{color:var(--dim);font-size:12.5px}.camstats b{color:var(--text)}
+  .camrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.camrow input[type=number]{width:64px}.camrow select{font:inherit}
+  .camshare{color:var(--text);font-size:13px}.camwarn{color:#d92b2b}
+  .temps{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:2px 0 8px}
+  .temps .t{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+  .temps .t i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .temps .t b{font-size:20px}
+  .temps .t input{width:112px;padding:3px 6px;font-size:12px}
+  fieldset.limits{border:1px solid var(--border);border-radius:10px;margin:10px 0;padding:8px 12px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+  fieldset.limits legend{font-size:12px;color:var(--dim);padding:0 6px}
+  fieldset.limits label{font-size:12.5px;color:var(--dim);display:inline-flex;align-items:center;gap:6px}
+</style>
+<style>
+  .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:0 0 12px}
+  .stat .box{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+  .stat .k{font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+  .stat .v{font-size:16px;font-weight:800;margin-top:2px}
+  .stat .v small{font-weight:600;color:var(--dim);font-size:12px}
+  .ok{color:var(--good)}.bad{color:var(--bad)}.warnc{color:var(--warn)}
+  .dial{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .dial span{font-size:11.5px;font-weight:700;border:1px solid var(--border);border-radius:999px;padding:2px 9px;color:var(--dim)}
+  .dial span.on{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+  .next{border:1.5px solid color-mix(in srgb,var(--accent) 55%,transparent);background:var(--accent-dim);border-radius:10px;padding:12px 16px;margin:0 0 12px;font-size:14px;font-weight:700}
+  .next.wait{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+  .next.err{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+  .next small{display:block;font-weight:500;color:var(--dim);font-size:12.5px;margin-top:3px}
+  .lux{font-size:clamp(40px,8vw,64px);font-weight:900;letter-spacing:-.02em;line-height:1.1}
+  .lux small{font-size:.32em;font-weight:600;color:var(--dim);margin-left:6px}
+  pre.logbox{font-size:11.5px;height:340px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;white-space:pre-wrap;word-break:break-word;margin:8px 0}
+  .help li{margin-bottom:8px}
+  .btn[hidden]{display:none}
+  .btn.stop{background:color-mix(in srgb,var(--bad) 18%,transparent);border-color:var(--bad);color:var(--bad)}
+</style>
+<div class="app">
+  <h1>ColorMunki Logger <span class="chip" style="font-size:11px;vertical-align:middle">in your browser</span></h1>
+  <div class="sub">Reads an X-Rite ColorMunki Photo or Design straight over USB in Chrome or Edge: it finds the meter, checks the dial, makes you calibrate, measures ambient light and keeps the readings here. Upload them to hCRI.io when you want.
+    Not affiliated with X-Rite. Experimental: please keep the log (Log tab) if anything goes wrong.</div>
+
+  <div id="unsupported" class="card warn" hidden><h4>This browser can't open USB devices</h4>
+    <p>Talking to the ColorMunki needs WebUSB, which is in Chrome and Edge on Windows, Mac, Linux, ChromeOS and Android (not Safari, Firefox or iPhones). On an iPhone use the <a href="../">hCRI Companion app</a> with the ESP32 bridge instead.</p></div>
+  <div id="accessHelp" class="card warn" hidden><h4>The browser could not take over the ColorMunki</h4><p id="accessText"></p></div>
+
+  <div class="toolbar">
+    <button class="btn" id="connectBtn">Connect ColorMunki</button>
+    <span class="note" id="connState"></span>
+    <span class="grow"></span>
+    <span id="acct" class="note"></span>
+    <button class="btn plain" id="acctBtn">Sign in</button>
+  </div>
+
+  <div class="stat">
+    <div class="box"><div class="k">ColorMunki</div><div class="v" id="stInst">Not found</div><div class="note" id="stInstSub"></div></div>
+    <div class="box"><div class="k">Dial</div><div class="v" id="stDial">--</div>
+      <div class="dial" id="dialPills"><span data-p="2">Calibration</span><span data-p="3">Ambient</span><span data-p="1">Surface</span><span data-p="0">Projector</span></div></div>
+    <div class="box"><div class="k">Calibration</div><div class="v" id="stCal">--</div><div class="note" id="stCalSub"></div></div>
+  </div>
+
+  <div class="next wait" id="next">Plug in the ColorMunki</div>
+
+  <div class="tabs"><button data-tab="measure" class="on">Measure</button><button data-tab="hist" id="histTab">History</button><button data-tab="log" id="logTab">Log</button><button data-tab="help">Help</button></div>
+
+  <div class="pane" id="pane-measure">
+    <div class="head"><div class="lux"><span id="lux">--</span><small>lux</small></div><div class="recstat" id="busyStat" style="color:var(--accent)"></div></div>
+    <canvas class="chart" id="cv" style="height:260px;margin:8px 0"></canvas>
+    <div class="detail" id="detail">No reading yet.</div>
+    <div class="row">
+      <button class="btn big" id="measureBtn" disabled>Measure</button>
+      <button class="btn plain" id="calBtn" disabled>Calibrate</button>
+      <button class="btn stop" id="stopBtn" hidden>Stop</button>
+      <label>Name <input type="text" id="nameIn" maxlength="120" placeholder="optional, e.g. Kitchen LED 3000K" style="width:260px"></label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="autoUp"> Upload each reading to hCRI.io (needs sign-in)</label>
+      <label>Calibration is good for <select id="calLimit"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="0">until unplugged</option></select></label>
+    </div>
+    <div class="status" id="status" role="status"></div>
+  </div>
+
+  <div class="pane" id="pane-hist" hidden>
+    <div class="row"><button class="btn plain" data-act="upload">Upload to hCRI.io</button><button class="btn plain" data-act="csv">Download CSV</button><button class="btn plain" data-act="rename">Rename</button><button class="btn plain" data-act="delete">Delete</button></div>
+    <table class="runs"><thead><tr><th>Name</th><th>Taken</th><th>Lux</th><th>Peak</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table>
+    <div class="note" id="histEmpty">Readings you take are kept in this browser. Upload them to keep a copy on hCRI.io.</div>
+  </div>
+
+  <div class="pane" id="pane-log" hidden>
+    <div class="note">Everything the page does with the meter is written here, including each USB request. If something fails, press <b>Copy log</b> or <b>Download log</b> and send it along.</div>
+    <div class="row"><button class="btn" id="logCopy">Copy log</button><button class="btn plain" id="logDl">Download log</button><button class="btn plain" id="logClear">Clear</button>
+      <label><input type="checkbox" id="logAuto" checked> Follow the end</label></div>
+    <pre class="logbox" id="logbox"></pre>
+  </div>
+
+  <div class="pane" id="pane-help" hidden>
+    <ol class="help">
+      <li><b>Use Chrome or Edge</b> on a computer or Android phone (with a USB OTG cable). Plug the ColorMunki in. The page finds it by itself once the browser has been allowed to use it: press <b>Connect ColorMunki</b> the first time and pick it in the list.</li>
+      <li><b>Calibrate.</b> Turn the dial to <b>Calibration</b> (the white tile position, sensor covered). The page calibrates as soon as it sees the dial there, or when you press the meter's button. Calibration reads the dark level at two exposure times, takes about 10 seconds and is kept until you unplug the meter or it gets older than the limit you chose.</li>
+      <li><b>Measure.</b> Turn the dial to <b>Ambient</b> and point the diffuser dome at the light (about 25 cm away works well). Press the button on the ColorMunki or <b>Measure</b> here. It picks the exposure by itself (bright light is quick, dim light takes up to 8 seconds).</li>
+      <li>Readings show lux, the peak wavelength and the spectrum (380 to 730 nm). <b>Upload</b> sends the spectrum to hCRI.io, which works out CCT, CRI, TM-30 and the rest, as it does for the Companion app.</li>
+    </ol>
+    <div class="card warn"><h4>Windows: the driver</h4><p>WebUSB can only open a device that uses the generic <b>WinUSB</b> driver. If the browser says it cannot open the ColorMunki, X-Rite's own driver is in the way. Close X-Rite/i1Profiler software, then use the free <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> tool to install WinUSB for "ColorMunki" (USB ID 0971:2007). That replaces X-Rite's driver for this meter; reinstall X-Rite's driver later if you want their software back. Mac, ChromeOS and Android need nothing.</p></div>
+    <div class="card warn"><h4>Linux</h4><p>Add a udev rule so your user may open the meter: <code>SUBSYSTEM=="usb", ATTR{idVendor}=="0971", ATTR{idProduct}=="2007", MODE="0666"</code> in <code>/etc/udev/rules.d/99-colormunki.rules</code>, then unplug and replug.</p></div>
+    <p class="dim">Only ambient mode is supported, the same as the hCRI ESP32 bridge. Readings use X-Rite's factory calibration as it is (through the ArgyllCMS driver maths), with no correction fitted to any other meter.</p>
+  </div>
+</div>
+
+<dialog id="signDlg"><h3>Sign in to hCRI.io</h3>
+  <p class="note">The same account as the website. You stay signed in on this browser (and on hCRI.io) until you sign out.</p>
+  <div class="f"><label for="signWho">Email or username</label><input type="text" id="signWho" autocomplete="username"></div>
+  <div class="f"><label for="signPw">Password</label><input type="password" id="signPw" autocomplete="current-password"></div>
+  <div class="err" id="signErr"></div>
+  <div class="btns"><button class="btn plain" id="signCancel">Cancel</button><button class="btn" id="signGo">Sign in</button></div></dialog>
+
+<script src="munki.js?v=1"></script>
+<script src="app.js?v=1"></script>
+<footer>
+  ColorMunki Logger (browser) · <a href="../">Companion home</a> · <a href="../bridge/">ESP32 bridge</a> · <a href="../manual/">Manual</a> · <a href="https://hcri.io" target="_blank" rel="noopener">hCRI.io ↗</a><br>© 2026 fizzgig · Bridge firmware is GPLv3. The ColorMunki driver code is derived from ArgyllCMS (AGPL-3.0) · <a href="https://github.com/fizzgig17/hcri-esp32-bridge" target="_blank" rel="noopener">Source ↗</a>
+</footer>
+
+<button id="back-to-top" class="no-print" type="button" title="Back to top" aria-label="Back to top">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+</button>
+<script>
+  (function(){
+    var btn = document.getElementById('back-to-top');
+    function sync(){
+      if (window.scrollY > 400) btn.classList.add('visible');
+      else btn.classList.remove('visible');
+    }
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+    btn.addEventListener('click', function(){
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  })();
+</script>
+<script>
+  (function(){
+    var btn = document.getElementById('theme-toggle');
+    var html = document.documentElement;
+    function sync(){ btn.textContent = html.getAttribute('data-theme') === 'dark' ? '☀' : '🌙'; }
+    sync();
+    btn.addEventListener('click', function(){
+      var next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      try { localStorage.setItem('hcri_theme', next); } catch (e) {}
+      sync();
+    });
+  })();
+</script>
+</body></html>
